@@ -23,12 +23,14 @@ Use this dedicated **non-admin (`OPERATOR`)** demo account to explore the operat
 
 | Item | Value |
 | --- | --- |
-| **Frontend URL** | `<SET_YOUR_DEPLOYED_FRONTEND_URL>` (local: `http://localhost:3000`) |
-| **Backend API URL** | `<SET_YOUR_DEPLOYED_BACKEND_URL>` (local: `http://localhost:8000`) |
-| **Swagger Docs URL** | `<SET_YOUR_DEPLOYED_BACKEND_URL>/docs` (local: `http://localhost:8000/docs`) |
-| **Demo Login Email** | `judge@dellivery.demo` |
+| **Frontend URL** | https://dellivery-ndr-frontend.vercel.app (local: `http://localhost:3000`) |
+| **Backend API URL** | https://dellivery-ai-ndr-agent.vercel.app (local: `http://localhost:8000`) |
+| **Swagger Docs URL** | https://dellivery-ai-ndr-agent.vercel.app/docs (local: `http://localhost:8000/docs`) |
+| **Demo Login Email** | `judge@dellivery.demo` *(use this exact email — not `admin@dellivery.example`)* |
 | **Demo Password** | `Judge-1Sdv2fSRYixjktTn` |
 | **Role** | `OPERATOR` (non-admin; raw PII remains masked) |
+
+*(Live backend check verified: `/health` `200`, `/ready` `200` (`database: ok`), `POST /api/v1/auth/login` `200` (`role: OPERATOR`), `/api/v1/metrics/overview` `200`, `/api/v1/queue` `200` (`total: 10`), and `?reveal_pii=true` `403 PII_ACCESS_FORBIDDEN`.)*
 
 ### How to Sign In & Explore
 

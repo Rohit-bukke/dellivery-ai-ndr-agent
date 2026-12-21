@@ -71,10 +71,12 @@ class Settings(BaseSettings):
     # Security / Operations Console Auth (Phase 5 reads these too)
     app_secret_key: str = "CHANGE_ME_LOCAL_DEV_SECRET_MIN_32_CHARS"
     auth_token_ttl_minutes: int = Field(default=480, ge=5, le=10080)
-    cors_allowed_origins: str = "http://localhost:5173,http://localhost:3000"
+    cors_allowed_origins: str = (
+        "http://localhost:5173,http://localhost:3000,https://dellivery-ndr-frontend.vercel.app"
+    )
 
     def cors_origins_list(self) -> list[str]:
-        return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
+        return [o.strip().rstrip("/") for o in self.cors_allowed_origins.split(",") if o.strip()]
 
 
 @lru_cache
