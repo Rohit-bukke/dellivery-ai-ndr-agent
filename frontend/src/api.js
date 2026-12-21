@@ -77,4 +77,12 @@ export const api = {
     request(`/api/v1/conversations/${conversationId}/reminder`, { method: 'POST' }),
   reconcileAction: (actionId) =>
     request(`/api/v1/actions/${actionId}/reconcile`, { method: 'POST' }),
+  chatList: () => request('/api/v1/chat', { token: '' }),
+  chatSession: (awb) => request(`/api/v1/chat/${encodeURIComponent(awb)}`, { token: '' }),
+  chatSend: (awb, text) =>
+    request(`/api/v1/chat/${encodeURIComponent(awb)}/messages`, {
+      method: 'POST',
+      body: { text },
+      token: '',
+    }),
 };

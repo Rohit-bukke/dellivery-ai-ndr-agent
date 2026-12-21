@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, getToken, setToken } from './api.js';
+import CustomerChat from './components/CustomerChat.jsx';
 import DetailPanel from './components/DetailPanel.jsx';
 import LoginPage from './components/LoginPage.jsx';
 import MetricsStrip from './components/MetricsStrip.jsx';
@@ -17,7 +18,23 @@ const INITIAL_FILTERS = {
   offset: 0,
 };
 
+function readInitialView() {
+  const params = new URLSearchParams(window.location.search);
+  const view = params.get('view');
+  const awb = params.get('awb') || '';
+  if (view === 'chat' || window.location.pathname === '/chat') {
+    return { mode: 'chat', awb };
+  }
+  return { mode: 'console', awb: '' };
+}
+
 export default function App() {
+  const initialView = readInitialView();
+  const [viewMode, setViewMode] = useState(initialView.mode);
+  const [chatAwb, setChatAwb] = useState(initialView.awb);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [replyFocused, setReplyFocused] = useState(false);
+
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [metrics, setMetrics] = useState(null);
@@ -45,10 +62,12 @@ export default function App() {
       .finally(() => setAuthChecked(true));
   }, []);
 
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async (quiet = false) => {
     if (!user) return;
-    setLoadingQueue(true);
-    setError('');
+    if (!quiet) {
+      setLoadingQueue(true);
+      setError('');
+    }
     try {
       const [m, b, q] = await Promise.all([api.metrics(), api.brands(), api.queue(filters)]);
       setMetrics(m);
@@ -58,28 +77,57 @@ export default function App() {
       if (err.status === 401) {
         setToken(null);
         setUser(null);
-      } else {
+      } else if (!quiet) {
         setError(err.message);
       }
     } finally {
-      setLoadingQueue(false);
+      if (!quiet) setLoadingQueue(false);
     }
   }, [user, filters]);
 
   useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+    if (viewMode === 'console') {
+      loadDashboard(false);
+    }
+  }, [loadDashboard, viewMode]);
 
-  const loadDetail = useCallback(async (awb, revealPii = false) => {
+  const loadDetail = useCallback(async (awb, revealPii = false, quiet = false) => {
     if (!awb) return;
-    setError('');
+    if (!quiet) setError('');
     try {
       const data = await api.shipmentDetail(awb, revealPii);
       setDetail(data);
     } catch (err) {
-      setError(err.message);
+      if (!quiet) setError(err.message);
     }
   }, []);
+
+  // Auto-refresh queue + open conversation every 10s (paused while typing or tab hidden).
+  useEffect(() => {
+    if (!user || viewMode !== 'console' || !autoRefresh || replyFocused || busy || syncing) {
+      return undefined;
+    }
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      loadDashboard(true);
+      if (selectedAwb && !detail?.pii_revealed) {
+        loadDetail(selectedAwb, false, true);
+      }
+    }, 10000);
+    return () => clearInterval(id);
+  }, [user, viewMode, autoRefresh, replyFocused, busy, syncing, selectedAwb, detail?.pii_revealed, loadDashboard, loadDetail]);
+
+  function openCustomerChat(awb = '') {
+    setChatAwb(awb);
+    setViewMode('chat');
+    const url = awb ? `/?view=chat&awb=${encodeURIComponent(awb)}` : '/?view=chat';
+    window.history.pushState({}, '', url);
+  }
+
+  function backToConsole() {
+    setViewMode('console');
+    window.history.pushState({}, '', '/');
+  }
 
   function handleSelectAwb(awb) {
     setSelectedAwb(awb);
@@ -137,6 +185,10 @@ export default function App() {
     }
   }
 
+  if (viewMode === 'chat') {
+    return <CustomerChat initialAwb={chatAwb} onBackToConsole={backToConsole} />;
+  }
+
   if (!authChecked) {
     return (
       <main className="auth-shell">
@@ -146,10 +198,20 @@ export default function App() {
   }
 
   if (!user) {
-    return <LoginPage onAuthenticated={handleAuthenticated} />;
+    return (
+      <div className="login-with-chat">
+        <LoginPage onAuthenticated={handleAuthenticated} />
+        <div style={{ textAlign: 'center', marginTop: 12 }}>
+          <button className="btn btn-secondary btn-sm" onClick={() => openCustomerChat('')}>
+            Open Customer WhatsApp-Style Chat
+          </button>
+        </div>
+      </div>
+    );
   }
 
   const canMutate = user.role === 'OPERATOR' || user.role === 'ADMIN';
+  const tmsModeLabel = (metrics?.tms_mode || 'mock').toUpperCase();
 
   return (
     <div className="app-shell">
@@ -162,9 +224,25 @@ export default function App() {
           </div>
         </div>
         <div className="topbar-meta">
+          <span className={tmsModeLabel === 'LIVE' ? 'badge badge-success' : 'badge badge-warn'}>
+            {tmsModeLabel} TMS
+          </span>
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => openCustomerChat(selectedAwb || '')}
+          >
+            Customer Chat
+          </button>
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => setAutoRefresh((v) => !v)}
+            title="Toggle 10-second auto-refresh"
+          >
+            {autoRefresh ? 'Auto: ON (10s)' : 'Auto: OFF'}
+          </button>
           <span className="badge badge-info">{user.role}</span>
           <span className="metric-sub">{user.email}</span>
-          <button className="btn btn-secondary btn-sm" onClick={loadDashboard} disabled={loadingQueue}>
+          <button className="btn btn-secondary btn-sm" onClick={() => loadDashboard(false)} disabled={loadingQueue}>
             Refresh
           </button>
           <button className="btn btn-secondary btn-sm" onClick={handleLogout}>
@@ -215,6 +293,8 @@ export default function App() {
               runAction(() => api.reconcileAction(actionId), 'Reconciliation completed.')
             }
             onRevealPii={(awb) => loadDetail(awb, true)}
+            onOpenChat={openCustomerChat}
+            onReplyFocusChange={setReplyFocused}
           />
         </div>
       </main>

@@ -630,3 +630,282 @@ tbody tr.selected {
     grid-template-columns: 1fr;
   }
 }
+
+/* WhatsApp-style Customer Web Chat */
+.login-with-chat {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--bg);
+}
+
+.login-with-chat .auth-shell {
+  min-height: auto;
+}
+
+.wa-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e5ddd5;
+  padding: 18px;
+}
+
+.wa-shell {
+  width: 100%;
+  max-width: 780px;
+  height: calc(100vh - 36px);
+  max-height: 860px;
+  display: flex;
+  flex-direction: column;
+  background: #efeae2;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.16);
+}
+
+.wa-header {
+  background: #075e54;
+  color: #ffffff;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.wa-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wa-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #128c7e;
+  color: #fff;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+}
+
+.wa-title {
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wa-subtitle {
+  font-size: 12px;
+  opacity: 0.88;
+}
+
+.wa-mode-pill {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.wa-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wa-select {
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+.wa-select option {
+  color: #111;
+}
+
+.wa-back-btn {
+  background: #ffffff;
+  color: #075e54;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wa-banner {
+  padding: 8px 14px;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.wa-banner-error {
+  background: #fde8ec;
+  color: #9e1c34;
+}
+
+.wa-banner-warn {
+  background: #fef5e0;
+  color: #8a5b00;
+}
+
+.wa-banner-ok {
+  background: #e1f5ee;
+  color: #0b5d44;
+}
+
+.wa-banner-muted {
+  background: #eef0f2;
+  color: #495057;
+}
+
+.wa-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background-image: radial-gradient(rgba(7, 94, 84, 0.05) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.wa-system-chip {
+  align-self: center;
+  background: #e1f3fb;
+  color: #2f5569;
+  font-size: 11.5px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.05);
+  max-width: 90%;
+  text-align: center;
+}
+
+.wa-bubble-row {
+  display: flex;
+}
+
+.wa-bubble-row.incoming {
+  justify-content: flex-start;
+}
+
+.wa-bubble-row.outgoing {
+  justify-content: flex-end;
+}
+
+.wa-bubble {
+  max-width: 78%;
+  padding: 8px 12px 6px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.1);
+}
+
+.wa-bubble.in {
+  background: #ffffff;
+  color: #111b21;
+  border-top-left-radius: 2px;
+}
+
+.wa-bubble.out {
+  background: #d9fdd3;
+  color: #111b21;
+  border-top-right-radius: 2px;
+}
+
+.wa-bubble.human {
+  background: #17231e;
+  color: #f4f7f5;
+  border-top-left-radius: 2px;
+}
+
+.wa-sender {
+  font-size: 11px;
+  font-weight: 600;
+  color: #075e54;
+  margin-bottom: 2px;
+}
+
+.wa-bubble.human .wa-sender {
+  color: #8ee3cf;
+}
+
+.wa-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wa-meta {
+  font-size: 10.5px;
+  opacity: 0.65;
+  text-align: right;
+  margin-top: 3px;
+}
+
+.wa-ticks {
+  color: #53bdeb;
+  font-weight: 700;
+}
+
+.wa-composer {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #f0f2f5;
+  border-top: 1px solid #d9dce0;
+}
+
+.wa-input {
+  flex: 1;
+  border: 1px solid #cfd4da;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font-size: 14px;
+  background: #ffffff;
+  outline: none;
+}
+
+.wa-input:focus {
+  border-color: #128c7e;
+}
+
+.wa-send-btn {
+  background: #075e54;
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 0 20px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wa-send-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.wa-footer {
+  background: #f0f2f5;
+  color: #5c6570;
+  font-size: 11px;
+  text-align: center;
+  padding: 0 12px 8px;
+}
+

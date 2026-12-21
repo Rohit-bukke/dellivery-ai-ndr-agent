@@ -11,6 +11,8 @@ export default function DetailPanel({
   onSendReminder,
   onReconcile,
   onRevealPii,
+  onOpenChat,
+  onReplyFocusChange,
   busy,
 }) {
   const [replyText, setReplyText] = useState('');
@@ -45,7 +47,16 @@ export default function DetailPanel({
           <h2 className="panel-title mono">{shipment.awb}</h2>
           <span className="metric-sub">{brand_name} · ₹{Number(shipment.cod_amount).toFixed(0)} {shipment.payment_mode}</span>
         </div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {onOpenChat && (
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => onOpenChat(shipment.awb)}
+              title="Open WhatsApp-style customer chat for this order"
+            >
+              Customer Chat
+            </button>
+          )}
           <span className={statusBadgeClass(shipment.current_status)}>{shipment.current_status}</span>
           {shipment.opted_out && <span className="badge badge-danger">OPTED OUT</span>}
         </div>
@@ -196,6 +207,8 @@ export default function DetailPanel({
                     placeholder="Reply directly as human operator…"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
+                    onFocus={() => onReplyFocusChange?.(true)}
+                    onBlur={() => onReplyFocusChange?.(false)}
                   />
                   <button id="human-reply-send" className="btn btn-primary btn-sm" type="submit" disabled={busy || !replyText.trim()}>
                     Send Human Reply
