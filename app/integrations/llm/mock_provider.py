@@ -32,8 +32,16 @@ class MockLLMProvider:
     provider_name = "mock"
 
     def extract_intent(self, request: IntentExtractionInput) -> IntentExtractionResult:
+        from datetime import date, timedelta
+
         text = request.redacted_text
-        day_offset, slot, mentions_sunday = extract_schedule_fields(text)
+        ref_date = date.fromisoformat(request.reference_date) if request.reference_date else None
+        day_offset, slot, mentions_sunday = extract_schedule_fields(text, reference_date=ref_date)
+        resolved_date = (
+            (ref_date + timedelta(days=day_offset)).isoformat()
+            if (ref_date is not None and day_offset is not None)
+            else None
+        )
 
         if detect_opt_out(text):
             return IntentExtractionResult(
@@ -103,6 +111,7 @@ class MockLLMProvider:
                 intent=ConversationIntent.REATTEMPT.value,
                 confidence=0.93,
                 day_offset=day_offset,
+                delivery_date=resolved_date,
                 slot=slot,
                 metadata={"mentions_sunday": mentions_sunday},
                 provider_name=self.provider_name,

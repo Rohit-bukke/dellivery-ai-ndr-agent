@@ -44,6 +44,13 @@ def greeting_message(awb: str, reason_code: str, lang: str | None) -> str:
             "hinglish": f"Hi! Order {awb} delivery par refuse hua hai. Kya aapko yeh chahiye (kya family mein kisi ne order kiya?), ya cancel karke wapas bhej dein? (STOP likhein opt-out ke liye.)",
             "ta": f"வணக்கம்! ஆர்டர் {awb} மறுக்கப்பட்டது. இது உங்களுக்கு வேண்டுமா (குடும்பத்தில் யாராவது ஆர்டர் செய்திருக்கலாம்), அல்லது திருப்பி அனுப்பலாமா? (STOP என அனுப்பவும்.)",
         }.get(lang, f"Hi! Please confirm if you still want order {awb} or want it returned.")
+    if reason_code == "FUTURE_DELIVERY_REQUESTED":
+        return {
+            "en": f"Hi! We noted your request to reschedule order {awb} for a later date. Which day (today to 3 days ahead, no Sundays) and slot (morning/afternoon/evening) works best for you? (Reply STOP to opt out.)",
+            "hi": f"नमस्ते! हमने ऑर्डर {awb} को बाद में डिलीवर करने का आपका अनुरोध नोट कर लिया है। कौन-सा दिन (आज से 3 दिन के भीतर, रविवार छोड़कर) और समय (सुबह/दोपहर/शाम) आपके लिए ठीक रहेगा? (बंद करने के लिए STOP लिखें।)",
+            "hinglish": f"Hi! Humne order {awb} ko baad mein deliver karne ki aapki request note kar li hai. Kaun sa din (aaj se 3 din tak, Sunday nahi) aur slot (subah/dopahar/shaam) best rahega? (STOP likhein opt-out ke liye.)",
+            "ta": f"வணக்கம்! ஆர்டர் {awb}ஐ பின்னர் விநியோகிக்க நீங்கள் கோரியதைக் குறித்துக்கொண்டோம். எந்த நாள் (இன்று முதல் 3 நாட்களுக்குள், ஞாயிறு தவிர) மற்றும் நேரம் (காலை/மதியம்/மாலை) வசதியாக இருக்கும்? (நிறுத்த STOP என அனுப்பவும்.)",
+        }.get(lang, f"Hi! Which day (today to 3 days ahead, no Sundays) and slot should we schedule for order {awb}?")
     return {
         "en": f"Hi! We missed you on delivery of order {awb}. When should we re-attempt (today to 3 days ahead, no Sundays — morning/afternoon/evening)? (Reply STOP to opt out.)",
         "hi": f"नमस्ते! ऑर्डर {awb} की डिलीवरी के समय आपसे संपर्क नहीं हो सका। हम कब दोबारा डिलीवरी करें (आज से 3 दिन के भीतर, रविवार छोड़कर — सुबह/दोपहर/शाम)? (बंद करने के लिए STOP लिखें।)",
@@ -237,3 +244,37 @@ def msg_reask_slot(lang: str) -> str:
         "hinglish": "Please apna preferred din (aaj se 3 din tak, Sunday nahi) aur slot (subah, dopahar ya shaam) batayein.",
         "ta": "தயவுசெய்து உங்களுக்கு வசதியான நாள் (3 நாட்களுக்குள், ஞாயிறு தவிர) மற்றும் நேரத்தைக் (காலை, மதியம், மாலை) கூறவும்.",
     }.get(lang, "Please share a delivery day (0-3 days, no Sundays) and slot (morning/afternoon/evening).")
+
+
+def apply_tone(text: str, tone: str, lang: str) -> str:
+    """Apply subtle brand tone styling without changing factual policy content."""
+    normalized = (tone or "polite").strip().lower()
+    if normalized == "concise":
+        return text.replace("Friendly reminder: ", "").replace("Please note: ", "").strip()
+    if normalized == "friendly" and lang == "en" and not text.startswith(("Hi!", "Thank you!", "Understood")):
+        return f"Happy to help! {text}"
+    if normalized == "professional" and lang == "en":
+        return text.replace("Hi!", "Hello,").replace("!", ".")
+    return text
+
+
+def msg_post_resolved_followup(awb: str, outcome: str | None, lang: str) -> str:
+    """Answer follow-ups after a resolved outcome WITHOUT restarting slot collection."""
+    label = (outcome or "update").replace("_", " ")
+    return {
+        "en": f"Your request ({label}) for order {awb} is already recorded. Our delivery team will follow up as confirmed. Reply STOP if you prefer no further messages.",
+        "hi": f"ऑर्डर {awb} के लिए आपका अनुरोध ({label}) पहले ही दर्ज हो चुका है। हमारी डिलीवरी टीम उसी अनुसार संपर्क करेगी।",
+        "hinglish": f"Order {awb} ke liye aapki request ({label}) pehle hi record ho chuki hai. Hamari delivery team usi hisaab se follow up karegi.",
+        "ta": f"ஆர்டர் {awb}க்கான உங்கள் கோரிக்கை ({label}) ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. எங்கள் குழு அதற்கேற்ப தொடரும்.",
+    }.get(lang, f"Your request ({label}) for order {awb} is already recorded.")
+
+
+def msg_action_not_allowed(action_type: str, allowed_actions: list[str], lang: str) -> str:
+    options = ", ".join(a.replace("_", " ").lower() for a in allowed_actions) or "reattempt"
+    action_label = action_type.replace("_", " ").lower()
+    return {
+        "en": f"Sorry, {action_label} is not enabled for this brand. Available options: {options}.",
+        "hi": f"क्षमा करें, इस ब्रांड के लिए {action_label} उपलब्ध नहीं है। उपलब्ध विकल्प: {options}।",
+        "hinglish": f"Sorry, is brand ke liye {action_label} allowed nahi hai. Available options: {options}.",
+        "ta": f"மன்னிக்கவும், இந்த பிராண்டிற்கு {action_label} அனுமதிக்கப்படவில்லை. விருப்பங்கள்: {options}.",
+    }.get(lang, f"{action_label} is not enabled for this brand. Available options: {options}.")

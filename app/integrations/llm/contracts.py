@@ -20,6 +20,11 @@ class IntentExtractionInput:
     has_address_line: bool = False
     has_landmark: bool = False
     pincode_candidate: str | None = None
+    # ISO date string (YYYY-MM-DD) in Asia/Kolkata so relative dates/weekdays resolve accurately.
+    reference_date: str | None = None
+    brand_tone: str = "polite"
+    allowed_actions: tuple[str, ...] = ("REATTEMPT", "ADDRESS_UPDATE", "PREPAID_LINK", "MARK_RTO")
+    allowed_languages: tuple[str, ...] = ("en", "hi", "hinglish", "ta")
 
 
 @dataclass(frozen=True)
@@ -27,6 +32,7 @@ class IntentExtractionResult:
     intent: str
     confidence: float
     day_offset: int | None = None
+    delivery_date: str | None = None
     slot: str | None = None
     wants_prepaid: bool = False
     wants_rto: bool = False
@@ -44,6 +50,7 @@ class ResponseGenerationInput:
     language: str
     reason_code: str
     fallback_text: str
+    brand_tone: str = "polite"
     context: dict[str, Any] = field(default_factory=dict)
 
 

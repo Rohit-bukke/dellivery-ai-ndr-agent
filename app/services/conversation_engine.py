@@ -172,27 +172,56 @@ class ConversationEngine:
         language: str,
         reason_code: str,
         fallback_text: str,
+        brand_tone: str = "polite",
         action_confirmed: bool = False,
         allow_llm_phrasing: bool = True,
         context: dict[str, Any] | None = None,
     ) -> tuple[str, int, Decimal, list[str], bool]:
         """Generate reply via provider (optional) and enforce output policy guardrails."""
+        styled_fallback = templates.apply_tone(fallback_text, brand_tone, language)
         if not allow_llm_phrasing or self.llm.provider_name == "mock":
-            violations = check_reply_policy(fallback_text, action_confirmed=action_confirmed)
-            return fallback_text, 0, Decimal("0.0000"), violations, False
+            violations = check_reply_policy(styled_fallback, action_confirmed=action_confirmed)
+            return styled_fallback, 0, Decimal("0.0000"), violations, False
 
-        gen = self.llm.generate_response(
-            ResponseGenerationInput(
-                decision=decision,
-                language=language,
-                reason_code=reason_code,
-                fallback_text=fallback_text,
-                context=context or {},
+        try:
+            gen = self.llm.generate_response(
+                ResponseGenerationInput(
+                    decision=decision,
+                    language=language,
+                    reason_code=reason_code,
+                    fallback_text=styled_fallback,
+                    brand_tone=brand_tone,
+                    context=context or {},
+                )
             )
+            violations = check_reply_policy(gen.text, action_confirmed=action_confirmed)
+            text = styled_fallback if violations else gen.text
+            return text, gen.token_count, gen.cost_inr, violations, True
+        except Exception as exc:
+            logger.warning(
+                "LLM generate_response raised; falling back to template",
+                extra={"error_type": type(exc).__name__},
+            )
+            violations = check_reply_policy(styled_fallback, action_confirmed=action_confirmed)
+            return styled_fallback, 0, Decimal("0.0000"), violations, False
+
+    def _effective_language(self, candidate: str | None, brand: Any) -> str | None:
+        if candidate is None:
+            return None
+        allowed = list(getattr(brand, "allowed_languages", None) or ["en", "hi", "hinglish", "ta"])
+        if candidate in allowed:
+            return candidate
+        default_lang = getattr(brand, "default_language", "en")
+        return default_lang if default_lang in allowed else (allowed[0] if allowed else "en")
+
+    def _action_allowed(self, action_type: str, brand: Any) -> bool:
+        allowed = list(
+            getattr(brand, "allowed_actions", None)
+            or ["REATTEMPT", "ADDRESS_UPDATE", "PREPAID_LINK", "MARK_RTO"]
         )
-        violations = check_reply_policy(gen.text, action_confirmed=action_confirmed)
-        text = fallback_text if violations else gen.text
-        return text, gen.token_count, gen.cost_inr, violations, True
+        if action_type == TMSActionType.PREPAID_LINK.value and not getattr(brand, "allow_prepaid_switch", True):
+            return False
+        return action_type in allowed
 
     def start_conversation(
         self,
@@ -227,13 +256,15 @@ class ConversationEngine:
             )
 
         now = datetime.now(UTC)
+        brand = shipment.brand
+        eff_lang = self._effective_language(shipment.preferred_language, brand)
         conv = Conversation(
             shipment_id=shipment.id,
             ndr_event_id=ndr_event.id,
             channel=channel.value,
             status=ConversationStatus.WAITING_CUSTOMER.value,
             agent_state=AgentState.GREETED.value,
-            detected_language=shipment.preferred_language,
+            detected_language=eff_lang,
             ai_provider=self.llm.provider_name,
             first_contacted_at=now,
             last_decision="GREETING_SENT",
@@ -243,11 +274,12 @@ class ConversationEngine:
         if ndr_event.processing_status == NDRProcessingStatus.NEW.value:
             ndr_event.processing_status = NDRProcessingStatus.IN_PROGRESS.value
 
-        greeting = templates.greeting_message(
+        raw_greeting = templates.greeting_message(
             shipment.awb,
             ndr_event.reason_code,
-            shipment.preferred_language,
+            eff_lang,
         )
+        greeting = templates.apply_tone(raw_greeting, getattr(brand, "tone", "polite"), eff_lang or "en")
         self._persist_message(
             conversation=conv,
             shipment=shipment,
@@ -274,7 +306,7 @@ class ConversationEngine:
             conversation_id=conv.id,
             agent_state=conv.agent_state,
             decision="GREETING_SENT",
-            language=shipment.preferred_language or "bilingual",
+            language=eff_lang or "bilingual",
             outbound_messages=[greeting],
         )
 
@@ -629,9 +661,20 @@ class ConversationEngine:
         if shipment is None or ndr_event is None:
             raise NotFoundError("Associated shipment or NDR event not found.")
 
-        lang = detect_language(text, conv.detected_language or shipment.preferred_language)
+        brand = shipment.brand
+        brand_tone = getattr(brand, "tone", "polite")
+        brand_allowed_actions = list(
+            getattr(brand, "allowed_actions", None)
+            or ["REATTEMPT", "ADDRESS_UPDATE", "PREPAID_LINK", "MARK_RTO"]
+        )
+        brand_allowed_langs = list(
+            getattr(brand, "allowed_languages", None) or ["en", "hi", "hinglish", "ta"]
+        )
+        raw_lang = detect_language(text, conv.detected_language or shipment.preferred_language)
+        lang = self._effective_language(raw_lang, brand) or "en"
         conv.detected_language = lang
         conv.last_customer_message_at = datetime.now(UTC)
+        ref_today = reference_date or local_today(self.timezone)
 
         # 1) Extract address fields locally in memory BEFORE PII scrubbing.
         addr = extract_address_fields(text)
@@ -746,6 +789,26 @@ class ConversationEngine:
                 llm_called=False,
             )
 
+        # 5b) Post-resolution follow-up guard: NEVER restart slot collection after RESOLVED/CLOSED.
+        if conv.agent_state in (AgentState.RESOLVED.value, AgentState.CLOSED_POLITELY.value):
+            fallback = (
+                templates.msg_post_resolved_followup(shipment.awb, conv.resolved_outcome, lang)
+                if conv.agent_state == AgentState.RESOLVED.value
+                else templates.msg_close_politely(lang)
+            )
+            return self._finish_reply(
+                conv=conv,
+                shipment=shipment,
+                ndr_event=ndr_event,
+                decision="POST_RESOLVED_FOLLOWUP",
+                intent=conv.last_intent or ConversationIntent.UNKNOWN.value,
+                lang=lang,
+                fallback=fallback,
+                brand_tone=brand_tone,
+                llm_called=False,
+                allow_llm_phrasing=False,
+            )
+
         # 6) Pre-LLM hard guardrails for prompt injection, abuse, and discount/refund demands.
         total_tokens = 0
         total_cost = Decimal("0.0000")
@@ -808,7 +871,7 @@ class ConversationEngine:
                 llm_called=False, allow_llm_phrasing=False,
             )
 
-        # 7) Call LLM provider on PII-REDACTED text only!
+        # 7) Call LLM provider on PII-REDACTED text only (wrapped with safe fallback — zero 500s).
         llm_input = IntentExtractionInput(
             redacted_text=redacted_text,
             reason_code=ndr_event.reason_code,
@@ -818,8 +881,22 @@ class ConversationEngine:
             has_address_line=bool(addr.line1),
             has_landmark=bool(addr.landmark),
             pincode_candidate=addr.pincode,
+            reference_date=ref_today.isoformat(),
+            brand_tone=brand_tone,
+            allowed_actions=tuple(brand_allowed_actions),
+            allowed_languages=tuple(brand_allowed_langs),
         )
-        extracted = self.llm.extract_intent(llm_input)
+        try:
+            extracted = self.llm.extract_intent(llm_input)
+        except Exception as exc:
+            from app.integrations.llm.mock_provider import MockLLMProvider
+
+            logger.warning(
+                "LLM extract_intent raised; using deterministic fallback",
+                extra={"error_type": type(exc).__name__},
+            )
+            extracted = MockLLMProvider().extract_intent(llm_input)
+
         total_tokens += extracted.token_count
         total_cost += extracted.cost_inr
         conv.total_cost_inr = (conv.total_cost_inr or Decimal("0")) + extracted.cost_inr
@@ -916,6 +993,16 @@ class ConversationEngine:
         )
 
         if in_address_flow:
+            if not self._action_allowed(TMSActionType.ADDRESS_UPDATE.value, brand):
+                return self._finish_reply(
+                    conv=conv, shipment=shipment, ndr_event=ndr_event,
+                    decision="ACTION_NOT_ALLOWED_BY_BRAND", intent=intent_str, lang=lang,
+                    fallback=templates.msg_action_not_allowed(
+                        TMSActionType.ADDRESS_UPDATE.value, brand_allowed_actions, lang
+                    ),
+                    token_count=total_tokens, cost_inr=total_cost, llm_called=True,
+                    allow_llm_phrasing=False,
+                )
             merged_line1 = addr.line1 or pending_payload.get("line1")
             merged_landmark = addr.landmark or pending_payload.get("landmark")
             merged_pin = addr.pincode or pending_payload.get("pincode")
@@ -1000,7 +1087,7 @@ class ConversationEngine:
             )
 
         if intent_str == ConversationIntent.PREPAID.value or extracted.wants_prepaid:
-            if not shipment.brand.allow_prepaid_switch:
+            if not self._action_allowed(TMSActionType.PREPAID_LINK.value, brand):
                 return self._finish_reply(
                     conv=conv, shipment=shipment, ndr_event=ndr_event,
                     decision="PREPAID_NOT_SUPPORTED", intent=intent_str, lang=lang,
@@ -1025,6 +1112,16 @@ class ConversationEngine:
             )
 
         if intent_str == ConversationIntent.RTO.value or extracted.wants_rto:
+            if not self._action_allowed(TMSActionType.MARK_RTO.value, brand):
+                return self._finish_reply(
+                    conv=conv, shipment=shipment, ndr_event=ndr_event,
+                    decision="ACTION_NOT_ALLOWED_BY_BRAND", intent=intent_str, lang=lang,
+                    fallback=templates.msg_action_not_allowed(
+                        TMSActionType.MARK_RTO.value, brand_allowed_actions, lang
+                    ),
+                    token_count=total_tokens, cost_inr=total_cost, llm_called=True,
+                    allow_llm_phrasing=False,
+                )
             conv.pending_action_type = TMSActionType.MARK_RTO.value
             conv.pending_payload_json = {"reason": "CUSTOMER_REFUSED"}
             conv.agent_state = AgentState.AWAITING_CONFIRMATION.value
@@ -1043,10 +1140,31 @@ class ConversationEngine:
             )
 
         # Reattempt flow (default for CUSTOMER_NOT_REACHABLE / FUTURE_DELIVERY_REQUESTED).
-        day_offset, slot, mentions_sunday = extract_schedule_fields(text)
-        day_offset = extracted.day_offset if extracted.day_offset is not None else day_offset
+        day_offset, slot, mentions_sunday = extract_schedule_fields(text, reference_date=ref_today)
+        if extracted.delivery_date:
+            try:
+                parsed_d = date.fromisoformat(extracted.delivery_date[:10])
+                day_offset = (parsed_d - ref_today).days
+                if parsed_d.weekday() == SUNDAY_WEEKDAY:
+                    mentions_sunday = True
+            except ValueError:
+                pass
+        elif extracted.day_offset is not None:
+            day_offset = extracted.day_offset
+        if extracted.metadata.get("mentions_sunday"):
+            mentions_sunday = True
         slot = extracted.slot or slot
         if day_offset is not None or slot is not None or mentions_sunday:
+            if not self._action_allowed(TMSActionType.REATTEMPT.value, brand):
+                return self._finish_reply(
+                    conv=conv, shipment=shipment, ndr_event=ndr_event,
+                    decision="ACTION_NOT_ALLOWED_BY_BRAND", intent=intent_str, lang=lang,
+                    fallback=templates.msg_action_not_allowed(
+                        TMSActionType.REATTEMPT.value, brand_allowed_actions, lang
+                    ),
+                    token_count=total_tokens, cost_inr=total_cost, llm_called=True,
+                    allow_llm_phrasing=False,
+                )
             ok, payload, err_code, next_date = self._validate_and_prepare_reattempt(
                 conv=conv,
                 shipment=shipment,
@@ -1054,7 +1172,7 @@ class ConversationEngine:
                 day_offset=day_offset if day_offset is not None else pending_payload.get("day_offset"),
                 slot=slot or pending_payload.get("slot"),
                 mentions_sunday=mentions_sunday,
-                reference_date=reference_date,
+                reference_date=ref_today,
             )
             if not ok:
                 conv.agent_state = AgentState.COLLECTING_INFO.value
@@ -1116,12 +1234,15 @@ class ConversationEngine:
         cost_inr: Decimal = Decimal("0.0000"),
         llm_called: bool = False,
         allow_llm_phrasing: bool = True,
+        brand_tone: str | None = None,
     ) -> TurnResult:
+        eff_tone = brand_tone or getattr(shipment.brand, "tone", "polite")
         text, gen_tokens, gen_cost, violations, used_gen = self._render_reply(
             decision=decision,
             language=lang,
             reason_code=ndr_event.reason_code,
             fallback_text=fallback,
+            brand_tone=eff_tone,
             action_confirmed=action_confirmed,
             allow_llm_phrasing=allow_llm_phrasing,
         )
