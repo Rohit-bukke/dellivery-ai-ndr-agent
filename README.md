@@ -144,11 +144,12 @@ npm --prefix frontend install && npm --prefix frontend run dev
 | **Dataset discovery & analysis** | Completed | Official `dellivery-v1` pack verified via SHA-256 and analyzed in `docs/dataset-inventory.md` & `docs/data-analysis.md` |
 | **FastAPI backend + database schema** | Completed & migrated | 3 Alembic revisions (`20261221_0001`–`20261221_0003`) applied to **Neon PostgreSQL (`production` branch, PostgreSQL 18.7)**; 9 tables verified |
 | **Ops Admin bootstrap** | Completed | `admin@dellivery.example` (`ADMIN`) seeded on Neon via `python -m app.cli seed-ops-user` (password stored outside Git) |
+| **Judge Demo seed** | Completed | `judge@dellivery.demo` (`OPERATOR`) + 4 synthetic brands, 10 shipments, 10 NDR events, 8 conversations, 22 messages, 3 non-live `TMSAction` rows, 19 timeline events seeded idempotently on Neon via `python -m app.cli seed-demo` |
 | **Local Mock TMS** | Completed | Simulates 50/page pagination, 30 req/min rate limit, HTTP `500` retries, pincode rejection, `Idempotency-Key`, and `504` lost response after write |
 | **Multilingual conversation engine** | Completed | `en`, `hi`, `hinglish`, `ta`; pre-LLM `STOP`/opt-out, PII redaction, Sunday exclusion, 1-reminder cap, confirmation gate |
 | **Mandatory eval endpoints** | Completed | `POST /api/eval/conversations` and `POST /api/eval/conversations/{id}/messages` (gated by `ENABLE_EVAL_ENDPOINTS=true`) |
 | **Gold evaluation (`n = 300`)** | Completed (offline mode) | **300/300 (100%)** outcome accuracy, **15/15** opt-out, **11/11** bad pincode rejected, **0** false confirmations (`MockLLMProvider`, `INR 0.0000` cost) |
-| **Automated tests & lint** | Passing | **66 passed, 0 failed** on both SQLite and PostgreSQL 16; `ruff check` clean |
+| **Automated tests & lint** | Passing | **68 passed, 0 failed** on SQLite (including `tests/test_demo_seed.py`); earlier **66 passed, 0 failed** run verified on PostgreSQL 16; `ruff check` clean |
 | **Ops console (`frontend/`)** | Built & verified | React + Vite + Vanilla CSS production build passes (`npm run build`); RBAC + persistent human takeover + audited PII reveal |
 
 ### Local-Only / Gitignored Files
@@ -161,10 +162,11 @@ The following artifacts were created or used locally during setup and are **inte
 | `.neon` | Local Neon CLI project-link metadata |
 | `.env`, `.env.local` | Local database connection strings and runtime environment variables |
 | `.env.ops-admin.local` | Owner-only (`0600`) generated password file for the seeded `admin@dellivery.example` account |
+| `.env.demo.local` | Owner-only (`0600`) local copy of the non-admin `judge@dellivery.demo` password used during seeding |
 | `frontend/dist/`, `node_modules/`, `.venv/` | Build outputs and local dependencies |
 
 ## Key Limitations (Honest Disclosure)
 
 1. Live TMS sandbox docs (`https://d1koyi9gmfyw6w.cloudfront.net/`) were unreachable from the build environment; live TMS adapter is intentionally unimplemented (`TMS_MODE=mock`).
 2. `GEMINI_API_KEY` was not configured in the build environment; evaluation ran on the deterministic offline `MockLLMProvider` (`INR 0.0000` measured cost).
-3. No hardcoded passwords are committed; Neon database credentials and demo passwords must be configured via environment variables in any hosting platform (e.g., Vercel / Render / Railway).
+3. No production `ADMIN` passwords, database URLs, or API keys are committed; only the isolated non-admin `OPERATOR` demo password (`judge@dellivery.demo`) is shared above for hackathon evaluation. Configure all hosting secrets via environment variables (e.g., Vercel / Render / Railway).
