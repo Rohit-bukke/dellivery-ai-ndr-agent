@@ -130,10 +130,14 @@ def seeded_db(db_session: Session, tms_client: MockTMSClient) -> Session:
 
 @pytest.fixture()
 def api_client(db_session: Session, tms_client: MockTMSClient) -> Generator[TestClient, None, None]:
+    from app.models.ops_user import OpsUser
+    from app.security.auth import create_access_token, hash_password
+
     settings = Settings(
         app_env="test",
         tms_mode="mock",
         tms_api_key=TEST_API_KEY,
+        app_secret_key="test-secret-key-for-unit-tests-only-32bytes!",
         database_url="sqlite://",
     )
     app = create_app(settings)
@@ -144,7 +148,28 @@ def api_client(db_session: Session, tms_client: MockTMSClient) -> Generator[Test
     def _override_tms() -> Generator[MockTMSClient, None, None]:
         yield tms_client
 
+    admin = db_session.query(OpsUser).filter_by(email="admin@test.local").first()
+    if admin is None:
+        admin = OpsUser(
+            email="admin@test.local",
+            full_name="Test Admin",
+            role="ADMIN",
+            password_hash=hash_password("test-only-pw"),
+            is_active=True,
+        )
+        db_session.add(admin)
+        db_session.commit()
+
+    token = create_access_token(admin, settings)
+
     app.dependency_overrides[get_db] = _override_db
     app.dependency_overrides[get_tms_client] = _override_tms
-    with TestClient(app) as client:
+    app.dependency_overrides[get_settings_dep()] = lambda: settings
+    with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as client:
         yield client
+
+
+def get_settings_dep():
+    from app.core.config import get_settings
+
+    return get_settings

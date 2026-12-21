@@ -25,13 +25,22 @@ class ConversationRead(BaseModel):
     ndr_event_id: uuid.UUID
     channel: str
     status: str
+    agent_state: str
+    pending_action_type: str | None = None
+    validation_errors_json: list[str] = Field(default_factory=list)
+    last_intent: str | None = None
+    last_decision: str | None = None
+    escalation_reason: str | None = None
+    ai_provider: str | None = None
     detected_language: str | None
     reminder_count: int
     taken_over_by: str | None
     taken_over_at: datetime | None
     total_cost_inr: Decimal
     resolved_outcome: str | None
+    first_contacted_at: datetime | None = None
     last_customer_message_at: datetime | None
+    resolved_at: datetime | None = None
     closed_at: datetime | None
     created_at: datetime
     updated_at: datetime

@@ -1,4 +1,4 @@
-"""Conversation persistence, engine turn processing, reminders, and human takeover endpoints."""
+"""Conversation persistence, engine turn processing, reminders, and human takeover endpoints (RBAC-protected)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_conversation_engine, get_shipment_service
 from app.core.database import get_db
+from app.models.ops_user import OpsUser
 from app.repositories.conversation_repository import ConversationRepository
 from app.schemas.conversation import (
     ConversationCreate,
@@ -22,6 +23,7 @@ from app.schemas.ops import (
     OperatorActionRequest,
     ProcessMessageRequest,
 )
+from app.security.auth import require_role
 from app.services.conversation_engine import ConversationEngine, TurnResult
 from app.services.shipment_service import ShipmentService
 
@@ -52,6 +54,7 @@ def list_conversations(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    _user: OpsUser = Depends(require_role("VIEWER", "OPERATOR", "ADMIN")),
 ) -> list[ConversationRead]:
     repo = ConversationRepository(db)
     items = repo.list_conversations(status=status_filter, limit=limit, offset=offset)
@@ -62,6 +65,7 @@ def list_conversations(
 def create_or_get_conversation(
     body: ConversationCreate,
     service: ShipmentService = Depends(get_shipment_service),
+    _user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> ConversationRead:
     conv = service.create_or_get_conversation(ndr_id=body.ndr_id, channel=body.channel)
     return ConversationRead.model_validate(conv)
@@ -71,6 +75,7 @@ def create_or_get_conversation(
 def start_agent_conversation(
     body: ConversationCreate,
     engine: ConversationEngine = Depends(get_conversation_engine),
+    _user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> ConversationTurnResponse:
     return _turn_to_response(engine.start_conversation(ndr_id=body.ndr_id, channel=body.channel))
 
@@ -79,6 +84,7 @@ def start_agent_conversation(
 def list_messages(
     conversation_id: uuid.UUID,
     db: Session = Depends(get_db),
+    _user: OpsUser = Depends(require_role("VIEWER", "OPERATOR", "ADMIN")),
 ) -> list[MessageRead]:
     repo = ConversationRepository(db)
     return [MessageRead.model_validate(m) for m in repo.list_messages(conversation_id)]
@@ -93,6 +99,7 @@ def append_message(
     conversation_id: uuid.UUID,
     body: MessageCreate,
     service: ShipmentService = Depends(get_shipment_service),
+    _user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> MessageRead:
     msg = service.append_message(
         conversation_id=conversation_id,
@@ -110,6 +117,7 @@ def process_message(
     conversation_id: uuid.UUID,
     body: ProcessMessageRequest,
     engine: ConversationEngine = Depends(get_conversation_engine),
+    _user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> ConversationTurnResponse:
     return _turn_to_response(engine.process_customer_message(conversation_id, body.text))
 
@@ -118,6 +126,7 @@ def process_message(
 def send_reminder(
     conversation_id: uuid.UUID,
     engine: ConversationEngine = Depends(get_conversation_engine),
+    _user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> ConversationTurnResponse:
     return _turn_to_response(engine.send_reminder(conversation_id))
 
@@ -125,21 +134,22 @@ def send_reminder(
 @router.post("/{conversation_id}/takeover", response_model=ConversationRead)
 def takeover_conversation(
     conversation_id: uuid.UUID,
-    body: OperatorActionRequest,
+    _body: OperatorActionRequest,
     engine: ConversationEngine = Depends(get_conversation_engine),
+    user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> ConversationRead:
-    operator = body.operator or "ops-operator"
-    return ConversationRead.model_validate(engine.takeover_conversation(conversation_id, operator))
+    # Always attribute takeover to the authenticated operator identity.
+    return ConversationRead.model_validate(engine.takeover_conversation(conversation_id, user.email))
 
 
 @router.post("/{conversation_id}/release", response_model=ConversationRead)
 def release_conversation(
     conversation_id: uuid.UUID,
-    body: OperatorActionRequest,
+    _body: OperatorActionRequest,
     engine: ConversationEngine = Depends(get_conversation_engine),
+    user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> ConversationRead:
-    operator = body.operator or "ops-operator"
-    return ConversationRead.model_validate(engine.release_conversation(conversation_id, operator))
+    return ConversationRead.model_validate(engine.release_conversation(conversation_id, user.email))
 
 
 @router.post(
@@ -151,6 +161,8 @@ def send_human_reply(
     conversation_id: uuid.UUID,
     body: HumanReplyRequest,
     engine: ConversationEngine = Depends(get_conversation_engine),
+    user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> MessageRead:
-    operator = body.operator or "ops-operator"
-    return MessageRead.model_validate(engine.send_human_reply(conversation_id, operator, body.text))
+    return MessageRead.model_validate(
+        engine.send_human_reply(conversation_id, user.email, body.text)
+    )

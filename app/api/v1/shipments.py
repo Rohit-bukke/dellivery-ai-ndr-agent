@@ -1,12 +1,14 @@
-"""Shipment query, timeline, and action history endpoints."""
+"""Shipment query, timeline, and action history endpoints (RBAC-protected)."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_shipment_service
+from app.models.ops_user import OpsUser
 from app.schemas.shipment import ShipmentRead, ShipmentTimelineEventRead
 from app.schemas.tms_action import TMSActionRead
+from app.security.auth import require_role
 from app.services.shipment_service import ShipmentService
 
 router = APIRouter(prefix="/shipments", tags=["shipments"])
@@ -19,6 +21,7 @@ def list_shipments(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     service: ShipmentService = Depends(get_shipment_service),
+    _user: OpsUser = Depends(require_role("VIEWER", "OPERATOR", "ADMIN")),
 ) -> list[ShipmentRead]:
     items = service.list_shipments(
         status=status,
@@ -33,6 +36,7 @@ def list_shipments(
 def get_shipment(
     awb: str,
     service: ShipmentService = Depends(get_shipment_service),
+    _user: OpsUser = Depends(require_role("VIEWER", "OPERATOR", "ADMIN")),
 ) -> ShipmentRead:
     return ShipmentRead.model_validate(service.get_by_awb(awb))
 
@@ -41,6 +45,7 @@ def get_shipment(
 def get_shipment_timeline(
     awb: str,
     service: ShipmentService = Depends(get_shipment_service),
+    _user: OpsUser = Depends(require_role("VIEWER", "OPERATOR", "ADMIN")),
 ) -> list[ShipmentTimelineEventRead]:
     return [ShipmentTimelineEventRead.model_validate(e) for e in service.get_timeline(awb)]
 
@@ -49,5 +54,6 @@ def get_shipment_timeline(
 def get_shipment_actions(
     awb: str,
     service: ShipmentService = Depends(get_shipment_service),
+    _user: OpsUser = Depends(require_role("VIEWER", "OPERATOR", "ADMIN")),
 ) -> list[TMSActionRead]:
     return [TMSActionRead.model_validate(a) for a in service.get_actions(awb)]

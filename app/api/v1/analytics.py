@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -16,10 +16,17 @@ from app.models import (
     BrandConfiguration,
     Conversation,
     NDREvent,
+    OpsUser,
     Shipment,
     TMSAction,
 )
-from app.models.enums import AgentState, ShipmentStatus, TMSActionState, TMSActionType
+from app.models.enums import (
+    AgentState,
+    ShipmentStatus,
+    TimelineActor,
+    TMSActionState,
+    TMSActionType,
+)
 from app.repositories.conversation_repository import ConversationRepository
 from app.repositories.timeline_repository import TimelineRepository
 from app.schemas.conversation import ConversationRead, MessageRead
@@ -32,6 +39,7 @@ from app.schemas.ops import (
 )
 from app.schemas.shipment import ShipmentRead, ShipmentTimelineEventRead
 from app.schemas.tms_action import TMSActionRead
+from app.security.auth import require_role
 
 router = APIRouter(tags=["operations"])
 
@@ -46,6 +54,7 @@ _RESCUE_ACTION_TYPES = (
 def get_metrics_overview(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
+    _user: OpsUser = Depends(require_role("VIEWER", "OPERATOR", "ADMIN")),
 ) -> MetricsOverviewResponse:
     """Compute real SQL-backed metrics with explicit rescue rate denominator."""
     total_shipments = db.scalar(select(func.count(Shipment.id))) or 0
@@ -180,6 +189,7 @@ def list_queue(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    _user: OpsUser = Depends(require_role("VIEWER", "OPERATOR", "ADMIN")),
 ) -> QueueListResponse:
     """Filterable NDR operations queue backed by live database rows."""
     shipments_stmt = (
@@ -265,9 +275,19 @@ def list_queue(
 @router.get("/shipments/{awb}/detail", response_model=ShipmentDetailResponse)
 def get_shipment_detail(
     awb: str,
+    reveal_pii: bool = False,
     db: Session = Depends(get_db),
+    user: OpsUser = Depends(require_role("VIEWER", "OPERATOR", "ADMIN")),
 ) -> ShipmentDetailResponse:
-    """Return PII-minimized shipment detail, conversation, TMS actions, and chronological timeline."""
+    """Return PII-minimized shipment detail; reveal_pii=true requires ADMIN role and is audited."""
+    if reveal_pii and user.role != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "PII_ACCESS_FORBIDDEN",
+                "message": "Only ADMIN users may reveal raw customer PII.",
+            },
+        )
     ship = db.scalar(select(Shipment).where(Shipment.awb == awb))
     if ship is None:
         raise NotFoundError(f"Shipment '{awb}' not found.")
@@ -293,13 +313,29 @@ def get_shipment_detail(
             .order_by(TMSAction.created_at.desc())
         ).all()
     )
+    customer_pii = None
+    if reveal_pii:
+        customer_pii = {
+            "customer_name": ship.customer_name,
+            "customer_phone": ship.customer_phone,
+            "address_line1": ship.address_line1,
+            "address_landmark": ship.address_landmark,
+        }
+        TimelineRepository(db).record(
+            shipment_id=ship.id,
+            event_type="PII_VIEWED",
+            actor=TimelineActor.HUMAN_AGENT,
+            summary=f"ADMIN '{user.email}' accessed customer contact details.",
+            details={"viewer_email": user.email, "role": user.role},
+        )
+        db.commit()
     timeline = TimelineRepository(db).list_for_shipment(ship.id)
 
     return ShipmentDetailResponse(
         shipment=ShipmentRead.model_validate(ship),
         brand_name=brand.brand_name if brand else "Unknown",
-        pii_revealed=False,
-        customer_pii=None,
+        pii_revealed=reveal_pii,
+        customer_pii=customer_pii,
         ndr_events=[NDREventRead.model_validate(e) for e in ndrs],
         conversation=ConversationRead.model_validate(conv) if conv else None,
         messages=[MessageRead.model_validate(m) for m in messages],

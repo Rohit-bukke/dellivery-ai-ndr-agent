@@ -1,4 +1,4 @@
-"""Durable TMS mutation, reconciliation, and pincode check endpoints."""
+"""Durable TMS mutation, reconciliation, and pincode check endpoints (RBAC-protected)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_tms_action_service
 from app.core.database import get_db
+from app.models.ops_user import OpsUser
 from app.repositories.tms_action_repository import TMSActionRepository
 from app.schemas.tms_action import (
     AddressUpdateActionRequest,
@@ -19,6 +20,7 @@ from app.schemas.tms_action import (
     ReattemptActionRequest,
     TMSActionRead,
 )
+from app.security.auth import require_role
 from app.services.tms_action_service import TMSActionService
 
 router = APIRouter(tags=["tms-actions"])
@@ -28,6 +30,7 @@ router = APIRouter(tags=["tms-actions"])
 def check_pincode(
     pincode: str,
     service: TMSActionService = Depends(get_tms_action_service),
+    _user: OpsUser = Depends(require_role("VIEWER", "OPERATOR", "ADMIN")),
 ) -> PincodeCheckResponse:
     serviceable, city, reason = service.check_pincode_serviceability(pincode)
     return PincodeCheckResponse(
@@ -45,6 +48,7 @@ def list_actions(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    _user: OpsUser = Depends(require_role("VIEWER", "OPERATOR", "ADMIN")),
 ) -> list[TMSActionRead]:
     repo = TMSActionRepository(db)
     items = repo.list_actions(state=state, action_type=action_type, limit=limit, offset=offset)
@@ -55,6 +59,7 @@ def list_actions(
 def schedule_reattempt(
     body: ReattemptActionRequest,
     service: TMSActionService = Depends(get_tms_action_service),
+    _user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> TMSActionRead:
     action = service.schedule_reattempt(**body.model_dump())
     return TMSActionRead.model_validate(action)
@@ -64,6 +69,7 @@ def schedule_reattempt(
 def update_address(
     body: AddressUpdateActionRequest,
     service: TMSActionService = Depends(get_tms_action_service),
+    _user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> TMSActionRead:
     action = service.update_address(**body.model_dump())
     return TMSActionRead.model_validate(action)
@@ -73,6 +79,7 @@ def update_address(
 def send_prepaid_link(
     body: PrepaidLinkActionRequest,
     service: TMSActionService = Depends(get_tms_action_service),
+    _user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> TMSActionRead:
     action = service.send_prepaid_link(**body.model_dump())
     return TMSActionRead.model_validate(action)
@@ -82,6 +89,7 @@ def send_prepaid_link(
 def mark_rto(
     body: MarkRTOActionRequest,
     service: TMSActionService = Depends(get_tms_action_service),
+    _user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> TMSActionRead:
     action = service.mark_rto(**body.model_dump())
     return TMSActionRead.model_validate(action)
@@ -91,6 +99,7 @@ def mark_rto(
 def opt_out(
     body: OptOutActionRequest,
     service: TMSActionService = Depends(get_tms_action_service),
+    _user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> TMSActionRead:
     action = service.opt_out(**body.model_dump())
     return TMSActionRead.model_validate(action)
@@ -100,6 +109,7 @@ def opt_out(
 def reconcile_action(
     action_id: uuid.UUID,
     service: TMSActionService = Depends(get_tms_action_service),
+    _user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> TMSActionRead:
     return TMSActionRead.model_validate(service.reconcile_action(action_id))
 
@@ -108,5 +118,6 @@ def reconcile_action(
 def reconcile_unknown(
     limit: int = Query(default=100, ge=1, le=500),
     service: TMSActionService = Depends(get_tms_action_service),
+    _user: OpsUser = Depends(require_role("OPERATOR", "ADMIN")),
 ) -> list[TMSActionRead]:
     return [TMSActionRead.model_validate(a) for a in service.reconcile_all_unknown(limit=limit)]
