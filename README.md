@@ -41,6 +41,28 @@ Endpoints:
 - **Backend API:** `http://localhost:8000` (`/docs`, `/health`, `/ready`)
 - **Local Mock TMS:** `http://localhost:8001` (`/docs`, `/mock/v1/health`)
 
+## Demo Accounts & Roles (RBAC)
+
+No passwords or live credentials are hardcoded or committed to this repository. Operations console access uses role-based authentication (`VIEWER`, `OPERATOR`, `ADMIN`):
+
+| Role | Recommended Demo Email | Permissions |
+| --- | --- | --- |
+| `ADMIN` | `admin@dellivery.example` | Full access: sync NDR feed, start/take over conversations, trigger TMS actions/reconciliation, and **audited raw PII reveal** (`PII_VIEWED` timeline event) |
+| `OPERATOR` | `operator@dellivery.example` | Read metrics/queue, sync NDR feed, manage conversations, human takeover/reply/release, reminders, and TMS actions (cannot reveal raw customer PII) |
+| `VIEWER` | `viewer@dellivery.example` | Read-only access to metrics, queue, shipment timelines, and masked conversation transcripts |
+
+Create any demo account against your database (PostgreSQL / Neon) using `app.cli seed-ops-user`:
+
+```bash
+OPS_ADMIN_EMAIL=admin@dellivery.example \
+OPS_ADMIN_PASSWORD='<set-a-strong-password>' \
+OPS_ADMIN_NAME='Demo Admin' \
+OPS_ADMIN_ROLE=ADMIN \
+.venv/bin/python -m app.cli seed-ops-user
+```
+
+Repeat with `OPS_ADMIN_ROLE=OPERATOR` (`operator@dellivery.example`) and `OPS_ADMIN_ROLE=VIEWER` (`viewer@dellivery.example`) to test every RBAC permission level. For hosted submissions, provide the evaluator password separately in the submission portal rather than committing it here.
+
 ## Mandatory Evaluation Endpoints
 
 Gated by `ENABLE_EVAL_ENDPOINTS=true`:
