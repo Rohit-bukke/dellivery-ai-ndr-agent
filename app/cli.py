@@ -49,9 +49,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Dellivery AI NDR Agent CLI")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("seed-ops-user", help="Create an operations console user from env vars")
+    sub.add_parser(
+        "seed-demo",
+        help="Idempotently seed judge@dellivery.demo (OPERATOR) and synthetic demo records",
+    )
     args = parser.parse_args()
     if args.command == "seed-ops-user":
         raise SystemExit(seed_ops_user())
+    if args.command == "seed-demo":
+        from app.demo_seed import run_cli_seed_demo
+
+        raise SystemExit(run_cli_seed_demo())
 
 
 if __name__ == "__main__":

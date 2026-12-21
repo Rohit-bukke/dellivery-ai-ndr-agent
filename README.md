@@ -17,6 +17,36 @@ flowchart LR
     CLIENT --> MOCK["Local Mock TMS\n(/mock/v1/...)"]
 ```
 
+## Judge Demo Access
+
+Use this dedicated **non-admin (`OPERATOR`)** demo account to explore the operations console and API safely. It **cannot** reveal raw customer PII (`?reveal_pii=true` returns `403 Forbidden`), cannot access `ADMIN` credentials, and only interacts with clearly labeled **synthetic demo records** and **mock TMS integration** (no live TMS writebacks are fabricated).
+
+| Item | Value |
+| --- | --- |
+| **Frontend URL** | `<SET_YOUR_DEPLOYED_FRONTEND_URL>` (local: `http://localhost:3000`) |
+| **Backend API URL** | `<SET_YOUR_DEPLOYED_BACKEND_URL>` (local: `http://localhost:8000`) |
+| **Swagger Docs URL** | `<SET_YOUR_DEPLOYED_BACKEND_URL>/docs` (local: `http://localhost:8000/docs`) |
+| **Demo Login Email** | `judge@dellivery.demo` |
+| **Demo Password** | `Judge-1Sdv2fSRYixjktTn` |
+| **Role** | `OPERATOR` (non-admin; raw PII remains masked) |
+
+### How to Sign In & Explore
+
+1. Open the Frontend URL and sign in with `judge@dellivery.demo` and the demo password above.
+2. **Metrics strip:** Immediately displays 10 synthetic NDR shipments (`8` contacted, `7` engaged, `1` resolved thread, `3` escalated, `1` opted out, `1` active human takeover, and **`0` verified rescued** because mock/pending actions are never misrepresented as live TMS confirmations).
+3. **Filterable queue:** Search by AWB (e.g., `DEMOAWB10001`–`DEMOAWB10010`), or filter by reason, status, language (`en`, `hi`, `hinglish`, `ta`), brand, and date.
+4. **Multilingual & guardrail showcase:**
+   - `DEMOAWB10001` — Hinglish reattempt with `PENDING` mock `TMSAction`
+   - `DEMOAWB10002` — English `ADDRESS_ISSUE` rejecting truncated 5-digit pincode `41102`
+   - `DEMOAWB10003` — Tamil script awaiting explicit confirmation
+   - `DEMOAWB10004` — Hindi Devanagari with simulated `UNKNOWN` (`504`) lost response
+   - `DEMOAWB10005` — English `CUSTOMER_REFUSED` with `FAILED` (`500`) exhausted retries (no false confirmation)
+   - `DEMOAWB10006` — Pre-LLM `STOP` opt-out blocking further outbound messages
+   - `DEMOAWB10007` — Active `HUMAN_TAKEOVER` thread (AI paused, distinct operator reply bubble)
+   - `DEMOAWB10008` — Escalated after no reply following 1 reminder (`max_reminders=1`)
+   - `DEMOAWB10009` & `DEMOAWB10010` — Uncontacted `NDR_OPEN` records ready to click **Start AI Conversation**
+5. **Re-seeding locally (idempotent):** `DEMO_JUDGE_PASSWORD=Judge-1Sdv2fSRYixjktTn python -m app.cli seed-demo` (never modifies existing `ADMIN` accounts).
+
 ## Quick Start (Docker Compose)
 
 ```bash
