@@ -10,11 +10,13 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.integrations.llm import LLMProvider, build_llm_provider
 from app.integrations.tms.contracts import TMSClient
 from app.integrations.tms.mock_client import MockTMSClient
 from app.integrations.tms.rate_limiter import TokenBucketRateLimiter
 from app.integrations.tms.retry import RetryPolicy
 from app.services.brand_service import BrandService
+from app.services.conversation_engine import ConversationEngine
 from app.services.ndr_ingestion_service import NDRIngestionService
 from app.services.shipment_service import ShipmentService
 from app.services.tms_action_service import TMSActionService
@@ -26,15 +28,16 @@ def get_tms_rate_limiter() -> TokenBucketRateLimiter:
     return TokenBucketRateLimiter(rate_per_minute=settings.tms_rate_limit_per_minute)
 
 
-def get_tms_client(settings: Settings = Depends(get_settings)) -> Generator[TMSClient, None, None]:
-    """Provide the configured TMS client (mock adapter in Phase 2)."""
+def build_tms_client_for_key(settings: Settings, api_key: str) -> MockTMSClient:
+    """Create a TMSClient bound to a specific API key (used by eval routes too)."""
     if settings.tms_mode != "mock":
         raise NotImplementedError(
-            "Only TMS_MODE=mock is implemented in Phase 2; live sandbox docs are unverified."
+            "Only TMS_MODE=mock is implemented; live sandbox docs at "
+            "https://d1koyi9gmfyw6w.cloudfront.net/ remain unverified."
         )
-    client = MockTMSClient(
+    return MockTMSClient(
         base_url=settings.tms_base_url,
-        api_key=settings.tms_api_key,
+        api_key=api_key,
         timeout_seconds=settings.tms_timeout_seconds,
         rate_limiter=get_tms_rate_limiter(),
         retry_policy=RetryPolicy(
@@ -43,10 +46,19 @@ def get_tms_client(settings: Settings = Depends(get_settings)) -> Generator[TMSC
             max_delay_seconds=settings.tms_retry_max_delay_seconds,
         ),
     )
+
+
+def get_tms_client(settings: Settings = Depends(get_settings)) -> Generator[TMSClient, None, None]:
+    """Provide the configured default TMS client (mock adapter in Phase 2–4)."""
+    client = build_tms_client_for_key(settings, settings.tms_api_key)
     try:
         yield client
     finally:
         client.close()
+
+
+def get_llm_provider(settings: Settings = Depends(get_settings)) -> LLMProvider:
+    return build_llm_provider(settings)
 
 
 def get_brand_service(db: Session = Depends(get_db)) -> BrandService:
@@ -70,3 +82,17 @@ def get_tms_action_service(
     settings: Settings = Depends(get_settings),
 ) -> TMSActionService:
     return TMSActionService(db, tms_client, timezone=settings.timezone)
+
+
+def get_conversation_engine(
+    db: Session = Depends(get_db),
+    llm_provider: LLMProvider = Depends(get_llm_provider),
+    action_service: TMSActionService = Depends(get_tms_action_service),
+    settings: Settings = Depends(get_settings),
+) -> ConversationEngine:
+    return ConversationEngine(
+        db,
+        llm_provider,
+        action_service=action_service,
+        timezone=settings.timezone,
+    )

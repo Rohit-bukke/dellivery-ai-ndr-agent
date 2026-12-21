@@ -7,8 +7,10 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.error_handlers import register_error_handlers
+from app.api.eval_routes import router as eval_router
 from app.api.v1 import health
 from app.api.v1.router import api_v1_router
 from app.core.config import Settings, get_settings
@@ -34,16 +36,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="Dellivery AI NDR Agent API",
-        version="0.2.0",
+        version="0.4.0",
         description=(
-            "Phase 2 backend foundation: durable TMS orchestration, PII redaction, "
-            "PostgreSQL persistence, and mock TMS integration. No AI chatbot or UI yet."
+            "Multilingual NDR conversation engine, idempotent TMS write-back, "
+            "event timelines, evaluation API, and operations backend."
         ),
         lifespan=lifespan,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origins_list(),
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
     )
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(api_v1_router)
+    app.include_router(eval_router)
     return app
 
 

@@ -9,6 +9,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import (
@@ -206,7 +207,24 @@ class TMSActionService:
             details={"idempotency_key": idem_key, "action_type": action_type.value},
         )
         # Durable commit BEFORE external HTTP mutation!
-        self.session.commit()
+        try:
+            self.session.commit()
+        except IntegrityError:
+            self.session.rollback()
+            raced = self.actions.get_by_idempotency_key(idem_key)
+            if raced is None:
+                raise
+            if raced.state == TMSActionState.CONFIRMED.value:
+                return raced, False
+            if raced.state == TMSActionState.UNKNOWN.value:
+                raise AmbiguousActionStateError(
+                    "Concurrent attempt entered UNKNOWN state. Reconcile before retrying.",
+                    details={"action_id": str(raced.id), "idempotency_key": idem_key},
+                ) from None
+            raise DuplicateActionError(
+                f"Concurrent {action_type.value} action already in state {raced.state}.",
+                details={"action_id": str(raced.id), "state": raced.state},
+            ) from None
         return action, True
 
     def _execute_and_finalize(
