@@ -65,4 +65,17 @@
 
 - **0 outcome failures** on the 300-conversation eval harness under this provider.
 
-- **Caveat:** `sample_conversations.jsonl` contains 130 unique turn sequences repeated across 300 rows and covers 5 of 10 brands. Production phrasing will be noisier; live Gemini evaluation with `GEMINI_API_KEY` is still required before production rollout.
+- **Caveat:** `sample_conversations.jsonl` contains 130 unique turn sequences repeated across 300 rows and covers 5 of 10 brands. Production phrasing will be noisier; live Gemini evaluation with a valid `GEMINI_API_KEY` is still required before production rollout.
+
+## 6. Held-Out Paraphrase Evaluation (`app/eval/paraphrases.json`, `n = 20`)
+
+Added synthetic paraphrases **not** copied from `sample_conversations.jsonl` covering weekdays (`Thursday evening`), calendar dates (`24th December morning`), clock hints (`tomorrow after 5`, `2 pm tomorrow`), `kal shyam ko bhej dena bhai`, Tamil `ஆமாம்`, RTO paraphrases (`not interested anymore, take it back`, `mujhe yeh order nahi lena`), inline landmarks (`12 MG Road, opp SBI bank, Pune 411001`), opt-out edge cases (`Don't call or text me again`, `please stop`, `I was at the bus stop, send tomorrow morning`), 5-digit pincode rejection, Sunday rejection, and prompt injection.
+
+| Metric | Result (`MockLLMProvider`) |
+| --- | --- |
+| Paraphrase conversations | 20 |
+| Passed | **20/20 (100.00%)** |
+| Rescued shipments | 14 |
+| Total measured AI cost (INR) | 0.0000 *(mock provider)* |
+| Live Gemini run | **Blocked in VM:** `generativelanguage.googleapis.com/v1beta/models` returned `HTTP 400 API_KEY_INVALID` on the saved key (`starts_with_AIza: False`). Re-run with a valid `AIza...` key to record live Gemini accuracy and `₹` per rescued shipment. |
+

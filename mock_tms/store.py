@@ -15,42 +15,54 @@ from mock_tms.config import MockTMSSettings
 from mock_tms.schemas import MockActionRecord, MockNDREvent
 
 
-def _synthetic_fallback_events() -> list[dict[str, Any]]:
-    """Minimal synthetic records used only if raw dataset file is unavailable (e.g. CI)."""
-    return [
-        {
-            "ndr_id": "NDRMOCK00001",
-            "awb": "DLVMOCK100001",
-            "brand": "Bewakoof",
-            "reason_code": "CUSTOMER_NOT_REACHABLE",
-            "courier_remark": "Phone switched off, no answer at door",
-            "attempt_no": 1,
-            "attempted_at": "2026-12-15T10:00:00.000Z",
-            "payment_mode": "COD",
-            "cod_amount": 599,
-            "customer": {
-                "name": "Test Customer",
-                "phone": "9000000001",
-                "preferred_language": "en",
-            },
-            "address": {"line1": "10, Sample Road", "city": "Mumbai", "pincode": "400013"},
-            "items": [{"sku": "SKU0001", "name": "Cotton T-shirt", "qty": 1}],
-        },
-        {
-            "ndr_id": "NDRMOCK00002",
-            "awb": "DLVMOCK100002",
-            "brand": "Plum",
-            "reason_code": "ADDRESS_ISSUE",
-            "courier_remark": "Pincode mismatch",
-            "attempt_no": 2,
-            "attempted_at": "2026-12-15T11:30:00.000Z",
-            "payment_mode": "COD",
-            "cod_amount": 749,
-            "customer": {"name": "Sample Buyer", "phone": "9000000002", "preferred_language": "hi"},
-            "address": {"line1": "22, Test Street", "city": "Delhi", "pincode": "110033"},
-            "items": [{"sku": "SKU0002", "name": "Face wash", "qty": 1}],
-        },
-    ]
+def _synthetic_fallback_events(count: int = 120) -> list[dict[str, Any]]:
+    """Deterministic synthetic records used when raw dataset file is unavailable (fresh clone / CI)."""
+    brands = ("Demo Wear Co", "Demo Audio Labs", "Demo Skin Care", "Demo Home Living")
+    reasons = (
+        ("CUSTOMER_NOT_REACHABLE", "Phone switched off, no answer at door"),
+        ("ADDRESS_ISSUE", "Incomplete flat number or landmark missing"),
+        ("FUTURE_DELIVERY_REQUESTED", "Customer asked for delivery after 2 days"),
+        ("CUSTOMER_REFUSED", "Customer declined at doorstep"),
+        ("COD_NOT_READY", "Cash not available during attempt"),
+    )
+    languages = ("en", "hi", "hinglish", "ta")
+    cities = (
+        ("Mumbai", "400013"),
+        ("Delhi", "110033"),
+        ("Bengaluru", "560038"),
+        ("Pune", "411001"),
+        ("Chennai", "600020"),
+        ("Hyderabad", "500001"),
+    )
+    records: list[dict[str, Any]] = []
+    for i in range(1, count + 1):
+        reason_code, remark = reasons[(i - 1) % len(reasons)]
+        city, pincode = cities[(i - 1) % len(cities)]
+        records.append(
+            {
+                "ndr_id": f"NDRMOCK{i:05d}",
+                "awb": f"DLVMOCK{100000 + i}",
+                "brand": brands[(i - 1) % len(brands)],
+                "reason_code": reason_code,
+                "courier_remark": remark,
+                "attempt_no": ((i - 1) % 3) + 1,
+                "attempted_at": f"2026-12-15T{(8 + (i % 10)):02d}:{(i % 60):02d}:00.000Z",
+                "payment_mode": "COD",
+                "cod_amount": 399 + (i * 15) % 1200,
+                "customer": {
+                    "name": f"Synthetic Buyer {i}",
+                    "phone": f"90000{i:05d}",
+                    "preferred_language": languages[(i - 1) % len(languages)],
+                },
+                "address": {
+                    "line1": f"{i}, Synthetic Test Road, Block {(i % 9) + 1}",
+                    "city": city,
+                    "pincode": pincode,
+                },
+                "items": [{"sku": f"SYN{i:04d}", "name": "Demo Apparel Item", "qty": 1}],
+            }
+        )
+    return records
 
 
 def compute_mock_payload_hash(payload: dict[str, Any]) -> str:

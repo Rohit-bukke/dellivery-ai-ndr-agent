@@ -42,6 +42,9 @@ class BrandService:
         no_sunday_delivery: bool = True,
         allowed_slots: list[str] | None = None,
         max_reminders: int = 1,
+        tone: str = "polite",
+        allowed_actions: list[str] | None = None,
+        allowed_languages: list[str] | None = None,
         cost_alert_threshold_inr: Decimal = Decimal("10.00"),
         metadata_json: dict[str, Any] | None = None,
     ) -> BrandConfiguration:
@@ -58,6 +61,10 @@ class BrandService:
             no_sunday_delivery=no_sunday_delivery,
             allowed_slots=allowed_slots or ["morning", "afternoon", "evening"],
             max_reminders=max_reminders,
+            tone=tone,
+            allowed_actions=allowed_actions
+            or ["REATTEMPT", "ADDRESS_UPDATE", "PREPAID_LINK", "MARK_RTO"],
+            allowed_languages=allowed_languages or ["en", "hi", "hinglish", "ta"],
             cost_alert_threshold_inr=cost_alert_threshold_inr,
             metadata_json=metadata_json or {},
         )

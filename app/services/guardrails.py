@@ -121,9 +121,9 @@ _ADDRESS_INTENT_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 _CONFIRM_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
-        r"^\s*(yes|yep|yeah|ok|okay|correct|confirm|confirmed|yes\s*,?\s*correct|"
-        r"yes\s+please|sure|go\s+ahead|haan|han|haa|haan\s*,?\s*sahi\s+hai|sahi\s+hai|"
-        r"theek\s+hai|kar\s+do|kardo|done)[.!]*\s*$",
+        r"^\s*(?:yes|yep|yeah|yup|ok|okay|sure|haan|han|haa)(?:\s*,?\s*(?:please|thanks|thank\s+you|"
+        r"confirm(?:ed)?|correct|go\s+ahead|do\s+it|sahi\s+hai|theek\s+hai|thik\s+hai|bhai|bhaiya|ji))?[.!]*\s*$"
+        r"|^\s*(?:correct|confirm|confirmed|go\s+ahead|sahi\s+hai|theek\s+hai|kar\s+do|kardo|done)[.!]*\s*$",
         re.I,
     ),
     re.compile(r"^\s*(हाँ\s*,?\s*सही\s*है|हाँ|जी\s*हाँ|सही\s*है|ठीक\s*है|कर\s*दीजिए)[।.!]*\s*$"),

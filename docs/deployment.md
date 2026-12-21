@@ -1,22 +1,56 @@
-# Deployment & Demo Guide
+# Deployment & Verification Guide
 
 ## 1. Deployment Status (Honest)
 
-No external cloud URL is currently live from this environment (no hosting platform credentials connected, and the live TMS sandbox `https://d1koyi9gmfyw6w.cloudfront.net/` was unreachable). Both the **backend** (`Dockerfile`) and **frontend** (`frontend/Dockerfile` + `frontend/nginx.conf`) are containerized for independent or unified deployment.
+- **Live Frontend (Vercel):** https://dellivery-ndr-frontend.vercel.app
+- **Live Backend API (Vercel):** https://dellivery-ai-ndr-agent.vercel.app (`/docs`, `/health`, `/ready`)
+- **Database (Neon PostgreSQL):** Managed PostgreSQL (`production` branch, PostgreSQL 18.7) — migrated through `20261221_0003` (run `alembic upgrade head` after deploying commit `20261221_0004` to add `conversations.tms_api_key_encrypted` and brand policy columns).
+- **TMS Integration Mode:** `TMS_MODE=mock` — the live sandbox documentation at `https://d1koyi9gmfyw6w.cloudfront.net/` could not be resolved from this build VM (`Could not resolve host`), so real `/v1/...` contracts have **not** been invented or deployed.
+- **LLM Provider Status:** `GeminiLLMProvider` is upgraded to `gemini-3.8-flash` (header auth, strict JSON `responseSchema`, today's IST date, retries + safe deterministic fallback). Live calls to `generativelanguage.googleapis.com` with the VM's `GEMINI_API_KEY` returned `HTTP 400 API_KEY_INVALID` (`starts_with_AIza: False`), so live Gemini evaluation must be run with a valid `AIza...` key configured directly in the host environment.
 
-## 2. Option A — Unified Stack via Docker Compose
+Both the **backend** (`Dockerfile`) and **frontend** (`frontend/Dockerfile` + `frontend/nginx.conf`) remain containerized for independent or unified deployment.
 
-1. Copy `.env.example` to `.env` and replace every `CHANGE_ME` placeholder:
-   - `POSTGRES_PASSWORD`
-   - `APP_SECRET_KEY` (64+ hex characters)
-   - `TMS_API_KEY` and `MOCK_TMS_API_KEY`
-   - `GEMINI_API_KEY` (optional; leave blank to use `MockLLMProvider`, or set `LLM_PROVIDER=gemini` with a real key)
-   - `ENABLE_EVAL_ENDPOINTS=true`
+## 2. Required Production Environment Variables
+
+In addition to `.env.production.example`, configure:
+
+- `APP_ENV=production`
+- `APP_SECRET_KEY` — **mandatory >= 32-char random secret.** The app refuses to start in production with placeholder or weak values.
+- `TMS_KEY_ENCRYPTION_KEY` — optional dedicated Fernet encryption secret for `conversations.tms_api_key_encrypted` (defaults to `APP_SECRET_KEY`).
+- `DATABASE_URL` — PostgreSQL connection string (`postgresql+psycopg://...`).
+- `CORS_ALLOWED_ORIGINS=https://dellivery-ndr-frontend.vercel.app`
+- `ENABLE_EVAL_ENDPOINTS=true`
+- `TMS_MODE=mock` *(switch to `live` only after real sandbox docs are implemented)*
+- `LLM_PROVIDER=gemini` *(or `auto` / `mock`)*, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.8-flash`, `GEMINI_MAX_RETRIES=2`
+- `AUTO_INTAKE_ENABLED=false` *(set `true` on scheduled worker / cron once live TMS is connected)*
+- `REMINDER_DELAY_MINUTES=120`
+- `WEBHOOK_SECRET` — shared secret expected in `X-Webhook-Secret` for `POST /api/v1/webhooks/ndr`
+- `CRON_SECRET` — shared secret expected in `X-Cron-Secret` for `POST /api/v1/workers/auto-intake` and `POST /api/v1/workers/reminders`
+- `CHAT_MAX_TURNS=12`, `CHAT_RATE_LIMIT_PER_MINUTE=20`
+
+## 3. Running Background Workers (Auto-Intake & Single Reminder)
+
+Run periodically via cron, Cloud Scheduler, Render Cron, or Vercel Cron:
+
+```bash
+# CLI option
+python -m app.cli run-workers
+
+# HTTP cron option
+curl -X POST https://dellivery-ai-ndr-agent.vercel.app/api/v1/workers/reminders \
+  -H "X-Cron-Secret: $CRON_SECRET"
+curl -X POST https://dellivery-ai-ndr-agent.vercel.app/api/v1/workers/auto-intake \
+  -H "X-Cron-Secret: $CRON_SECRET"
+```
+
+## 4. Option A — Unified Stack via Docker Compose
+
+1. Copy `.env.example` to `.env` and replace every `CHANGE_ME` placeholder.
 2. Build and start:
    ```bash
    docker compose up --build -d
    ```
-3. Bootstrap the first admin account:
+3. Bootstrap the initial admin account:
    ```bash
    docker compose exec \
      -e OPS_ADMIN_EMAIL=admin@dellivery.example \
@@ -31,34 +65,23 @@ No external cloud URL is currently live from this environment (no hosting platfo
    - `GET http://localhost:8001/mock/v1/health` → `{"status":"ok","service":"mock_tms",...}`
    - `GET http://localhost:3000/` → Ops Console HTML
 
-## 3. Option B — Independent Backend & Frontend Hosting
+## 5. Option B — Independent Backend & Frontend Hosting
 
-- **Backend (e.g., Cloud Run / Render / Railway / Fly.io):**
-  - Build root `Dockerfile`.
-  - Provide managed PostgreSQL (`DATABASE_URL=postgresql+psycopg://...`).
-  - Run `alembic upgrade head` on startup (or as a release step).
-  - Set `CORS_ALLOWED_ORIGINS=https://<frontend-domain>`.
-  - Set all values from `.env.production.example`.
-- **Frontend (e.g., Cloud Run / Vercel / Netlify / static Nginx):**
-  - Build `frontend/` with `VITE_API_BASE_URL=https://<backend-domain>` and `npm run build` (output `frontend/dist/`), OR build `frontend/Dockerfile`.
+- **Backend:** Deploy root FastAPI app (`Dockerfile` or Vercel FastAPI preset), apply `alembic upgrade head`, and set all env vars from Section 2.
+- **Frontend:** Build `frontend/` with `VITE_API_BASE_URL=https://<backend-domain>` and `npm run build` (output `frontend/dist/`), OR deploy `frontend/Dockerfile`.
 
-## 4. 5-Minute Live Demo Flow
+## 6. Verification Walkthrough
 
-1. Sign in to the Operations Console as `ADMIN` or `OPERATOR`.
-2. Click **Sync NDR Feed** to ingest 50 NDR events from `mock_tms`.
-3. Filter queue by reason (`ADDRESS_ISSUE` or `CUSTOMER_NOT_REACHABLE`) or search an AWB.
-4. Click an AWB → **Start AI Conversation** → observe multilingual greeting & `CONVERSATION_STARTED` timeline entry.
-5. Call `POST /api/eval/conversations` + `POST /api/eval/conversations/{id}/messages` with a customer reply (`"parso subah theek hai"` → `"Haan sahi hai"`) → refresh detail panel to inspect:
-   - `TMSAction` state `CONFIRMED` with persisted `idempotency_key`
-   - Full chronological `ShipmentTimelineEvent` history
-   - Live KPI cards updating `Verified Rescued` and `Rescue Rate` (explicit denominator)
-6. Click **Take Over Conversation** → verify AI pauses and human messages render in distinct operator bubbles → click **Release Back to AI**.
-7. Test `ADMIN` vs `OPERATOR` on **Reveal PII (Audited)** and confirm `PII_VIEWED` appears in the timeline.
+1. Sign in to `https://dellivery-ndr-frontend.vercel.app` using the Demo Verification `OPERATOR` credentials from `README.md`.
+2. Inspect the live KPI strip (`MOCK TMS` badge, `Auto: ON (10s)` refresh toggle) and queue filters.
+3. Click **Customer Chat** (topbar or inside any shipment detail panel) to open the WhatsApp-style customer web chat (`/?view=chat&awb=...`) and test multilingual messages (`en`, `hi`, `hinglish`, `ta`) and `STOP` opt-out.
+4. Click **Take Over Conversation** in the Ops Console → verify AI replies pause and human replies appear live inside the customer web chat (5s auto-refresh).
+5. Test mandatory eval endpoints (`POST /api/eval/conversations` + `POST /api/eval/conversations/{id}/messages`).
 
-## 5. Production Readiness Limitations
+## 7. Honest Remaining Blockers & Limitations
 
-- Live TMS adapter (`TMS_MODE=live`) cannot be finalized until `https://d1koyi9gmfyw6w.cloudfront.net/` documentation is accessible.
-- Rate limiter is in-process (`TokenBucketRateLimiter`); multi-replica production deployments should migrate to Redis or Postgres advisory locks.
-- Operational contact fields in `shipments` should add envelope/column-level encryption at rest for production compliance.
-- Eval endpoint in-memory `tms_api_key` session map clears on process restart (use Redis/encrypted ephemeral cache for multi-worker deployments).
-- `app/api/v1/analytics.py` queue filtering runs Python post-filtering for `reason_code`/`language` across joined shipments — fine for pilot scale (~2,000 events), optimize to pure SQL lateral join / window function for 100k+ scale.
+1. **Real TMS sandbox docs unreachable:** `https://d1koyi9gmfyw6w.cloudfront.net/` does not resolve in this VM; `LiveTMSClient` and live sandbox pincode/demo records remain blocked until docs are pasted.
+2. **Gemini live key validation:** Saved `GEMINI_API_KEY` in the build VM returned `HTTP 400 API_KEY_INVALID`; live Gemini eval and ₹/rescue billing numbers must be measured with a valid `AIza...` key.
+3. **Twilio outbound voice (bonus):** Not implemented — no `TWILIO_*` credentials configured.
+4. **Rate limiter scaling:** `KeyedTokenBucketRateLimiter` isolates tenants per API key hash within a single worker; move to Redis/Upstash for multi-instance strict global 30 req/min guarantees (eval `tms_api_key` itself is now encrypted in PostgreSQL per conversation!).
+5. **Production PII encryption:** Contact fields in `shipments` remain masked in APIs/logs/prompts; column-level encryption at rest for `shipments` is recommended for regulated production use.

@@ -173,15 +173,16 @@ npm --prefix frontend install && npm --prefix frontend run dev
 | Component | Status | Notes |
 | --- | --- | --- |
 | **Dataset discovery & analysis** | Completed | Official `dellivery-v1` pack verified via SHA-256 and analyzed in `docs/dataset-inventory.md` & `docs/data-analysis.md` |
-| **FastAPI backend + database schema** | Completed & migrated | 3 Alembic revisions (`20261221_0001`–`20261221_0003`) applied to **Neon PostgreSQL (`production` branch, PostgreSQL 18.7)**; 9 tables verified |
+| **FastAPI backend + database schema** | Completed | 4 Alembic revisions (`20261221_0001`–`20261221_0004`); encrypted per-conversation eval keys (`Fernet`), per-brand `tone`/`allowed_actions`/`allowed_languages`, production `APP_SECRET_KEY` startup guard |
 | **Ops Admin bootstrap** | Completed | `admin@dellivery.example` (`ADMIN`) seeded on Neon via `python -m app.cli seed-ops-user` (password stored outside Git) |
 | **Demo Verification seed** | Completed | `judge@dellivery.demo` (`OPERATOR`) + 4 synthetic brands, 10 shipments, 10 NDR events, 8 conversations, 22 messages, 3 non-live `TMSAction` rows, 19 timeline events seeded idempotently on Neon via `python -m app.cli seed-demo` |
-| **Local Mock TMS** | Completed | Simulates 50/page pagination, 30 req/min rate limit, HTTP `500` retries, pincode rejection, `Idempotency-Key`, and `504` lost response after write |
-| **Multilingual conversation engine** | Completed | `en`, `hi`, `hinglish`, `ta`; pre-LLM `STOP`/opt-out, PII redaction, Sunday exclusion, 1-reminder cap, confirmation gate |
-| **Mandatory eval endpoints** | Completed | `POST /api/eval/conversations` and `POST /api/eval/conversations/{id}/messages` (gated by `ENABLE_EVAL_ENDPOINTS=true`) |
-| **Gold evaluation (`n = 300`)** | Completed (offline mode) | **300/300 (100%)** outcome accuracy, **15/15** opt-out, **11/11** bad pincode rejected, **0** false confirmations (`MockLLMProvider`, `INR 0.0000` cost) |
-| **Automated tests & lint** | Passing | **68 passed, 0 failed** on SQLite (including `tests/test_demo_seed.py`); earlier **66 passed, 0 failed** run verified on PostgreSQL 16; `ruff check` clean |
-| **Ops console (`frontend/`)** | Built & verified | React + Vite + Vanilla CSS production build passes (`npm run build`); RBAC + persistent human takeover + audited PII reveal |
+| **Local Mock TMS** | Completed | 120 synthetic fallback events (fresh-clone/CI safe), 50/page pagination, **per-key** rate limiter, HTTP `500` retries with jitter, pincode rejection, `Idempotency-Key`, and `504` lost response after write |
+| **Multilingual conversation engine** | Completed | `en`, `hi`, `hinglish`, `ta`; 5 distinct reason greetings; weekday/calendar/`after 5`/`shyam` parsing; `ஆமாம்` yes; RTO paraphrases; inline landmark parsing; fixed opt-out (`bus stop` safe); post-resolved follow-up guard; `gemini-3.8-flash` + strict `responseSchema` + retries & fallback |
+| **WhatsApp web chat & automation** | Completed | Customer-facing WhatsApp-style chat (`/?view=chat&awb=...`, rate-limited, turn-capped, masked PII), auto-intake poller & signed webhook (`POST /api/v1/webhooks/ndr`), delayed single-reminder worker (`POST /api/v1/workers/reminders`, `python -m app.cli run-workers`) |
+| **Mandatory eval endpoints** | Completed | `POST /api/eval/conversations` and `POST /api/eval/conversations/{id}/messages` with DB-encrypted tenant keys and AWB page-index cache |
+| **Gold & paraphrase eval** | Completed (mock mode) | **300/300** gold + **20/20** held-out paraphrases (`MockLLMProvider`, `INR 0.0000` cost; live Gemini blocked by `API_KEY_INVALID` in VM) |
+| **Automated tests, lint & CI** | Passing | **101 passed, 0 failed** locally (fresh-clone CI workflow `.github/workflows/ci.yml` added); `ruff check .` clean; Alembic `0001`–`0004` round-trip verified |
+| **Ops console (`frontend/`)** | Built & live | React + Vite (`npm run build`); 10s auto-refresh (pauses while typing), `MOCK TMS` pill, **Customer Chat** link, RBAC + takeover + audited PII reveal |
 
 ### Local-Only / Gitignored Files
 
@@ -198,6 +199,7 @@ The following artifacts were created or used locally during setup and are **inte
 
 ## Key Limitations (Honest Disclosure)
 
-1. Live TMS sandbox docs (`https://d1koyi9gmfyw6w.cloudfront.net/`) were unreachable from the build environment; live TMS adapter is intentionally unimplemented (`TMS_MODE=mock`).
-2. `GEMINI_API_KEY` was not configured in the build environment; evaluation ran on the deterministic offline `MockLLMProvider` (`INR 0.0000` measured cost).
-3. No production `ADMIN` passwords, database URLs, or API keys are committed; only the isolated non-admin `OPERATOR` demo verification password (`judge@dellivery.demo`) is shared above for easy evaluation and verification. Configure all hosting secrets via environment variables (e.g., Vercel / Render / Railway).
+1. Live TMS sandbox docs (`https://d1koyi9gmfyw6w.cloudfront.net/`) were unreachable from the build environment (`Could not resolve host`); live TMS adapter (`TMS_MODE=live`) and live sandbox demo records are intentionally unimplemented until docs are provided.
+2. Live Gemini calls (`generativelanguage.googleapis.com/v1beta/models`) returned `HTTP 400 API_KEY_INVALID` on the VM's saved key (`starts_with_AIza: False`); evaluation ran on `MockLLMProvider` (`INR 0.0000` measured cost). Configure a valid `AIza...` key directly in your host environment for live Gemini metrics.
+3. Outbound Twilio voice calling for non-responders is not implemented (no `TWILIO_*` credentials configured).
+4. No production `ADMIN` passwords, database URLs, or API keys are committed; only the isolated non-admin `OPERATOR` demo verification password (`judge@dellivery.demo`) is shared above for easy evaluation and verification. Configure all hosting secrets via environment variables (e.g., Vercel / Render / Railway).
