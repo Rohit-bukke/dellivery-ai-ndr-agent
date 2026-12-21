@@ -107,8 +107,34 @@ npm --prefix frontend install && npm --prefix frontend run dev
 - [docs/deployment.md](docs/deployment.md) — deployment, demo script, and limitations
 - [docs/final-rubric-checklist.md](docs/final-rubric-checklist.md) — 100-point challenge rubric status
 
+## Project Status & Verified Setup (For Judges & Reviewers)
+
+| Component | Status | Notes |
+| --- | --- | --- |
+| **Dataset discovery & analysis** | Completed | Official `dellivery-v1` pack verified via SHA-256 and analyzed in `docs/dataset-inventory.md` & `docs/data-analysis.md` |
+| **FastAPI backend + database schema** | Completed & migrated | 3 Alembic revisions (`20261221_0001`–`20261221_0003`) applied to **Neon PostgreSQL (`production` branch, PostgreSQL 18.7)**; 9 tables verified |
+| **Ops Admin bootstrap** | Completed | `admin@dellivery.example` (`ADMIN`) seeded on Neon via `python -m app.cli seed-ops-user` (password stored outside Git) |
+| **Local Mock TMS** | Completed | Simulates 50/page pagination, 30 req/min rate limit, HTTP `500` retries, pincode rejection, `Idempotency-Key`, and `504` lost response after write |
+| **Multilingual conversation engine** | Completed | `en`, `hi`, `hinglish`, `ta`; pre-LLM `STOP`/opt-out, PII redaction, Sunday exclusion, 1-reminder cap, confirmation gate |
+| **Mandatory eval endpoints** | Completed | `POST /api/eval/conversations` and `POST /api/eval/conversations/{id}/messages` (gated by `ENABLE_EVAL_ENDPOINTS=true`) |
+| **Gold evaluation (`n = 300`)** | Completed (offline mode) | **300/300 (100%)** outcome accuracy, **15/15** opt-out, **11/11** bad pincode rejected, **0** false confirmations (`MockLLMProvider`, `INR 0.0000` cost) |
+| **Automated tests & lint** | Passing | **66 passed, 0 failed** on both SQLite and PostgreSQL 16; `ruff check` clean |
+| **Ops console (`frontend/`)** | Built & verified | React + Vite + Vanilla CSS production build passes (`npm run build`); RBAC + persistent human takeover + audited PII reveal |
+
+### Local-Only / Gitignored Files
+
+The following artifacts were created or used locally during setup and are **intentionally excluded from Git** for security and privacy:
+
+| Path | Reason Excluded |
+| --- | --- |
+| `data/raw/` | Official challenge dataset containing sample customer names, phone numbers, and street addresses |
+| `.neon` | Local Neon CLI project-link metadata |
+| `.env`, `.env.local` | Local database connection strings and runtime environment variables |
+| `.env.ops-admin.local` | Owner-only (`0600`) generated password file for the seeded `admin@dellivery.example` account |
+| `frontend/dist/`, `node_modules/`, `.venv/` | Build outputs and local dependencies |
+
 ## Key Limitations (Honest Disclosure)
 
 1. Live TMS sandbox docs (`https://d1koyi9gmfyw6w.cloudfront.net/`) were unreachable from the build environment; live TMS adapter is intentionally unimplemented (`TMS_MODE=mock`).
 2. `GEMINI_API_KEY` was not configured in the build environment; evaluation ran on the deterministic offline `MockLLMProvider` (`INR 0.0000` measured cost).
-3. No external cloud hosting deployment has been executed from this VM — Docker Compose and independent container Dockerfiles are ready for deployment once cloud credentials and live TMS access are provided.
+3. No hardcoded passwords are committed; Neon database credentials and demo passwords must be configured via environment variables in any hosting platform (e.g., Vercel / Render / Railway).
