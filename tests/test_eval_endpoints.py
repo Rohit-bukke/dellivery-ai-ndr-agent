@@ -27,6 +27,7 @@ def test_mandatory_eval_endpoints_full_flow(
         tms_mode="mock",
         tms_base_url="http://testserver",
         tms_api_key=TEST_API_KEY,
+        llm_provider="mock",
         enable_eval_endpoints=True,
         database_url="sqlite://",
     )
@@ -51,6 +52,16 @@ def test_mandatory_eval_endpoints_full_flow(
         assert "text" in body["messages"][0]
         conv_id = body["conversation_id"]
 
+        # Verify tenant key is persisted encrypted (not plaintext!) for multi-instance safety.
+        import uuid
+
+        from app.models.conversation import Conversation
+
+        conv_row = db_session.get(Conversation, uuid.UUID(conv_id))
+        assert conv_row is not None
+        assert conv_row.tms_api_key_encrypted is not None
+        assert TEST_API_KEY not in conv_row.tms_api_key_encrypted
+
         turn1 = client.post(
             f"/api/eval/conversations/{conv_id}/messages",
             json={"text": "Send me a UPI link, I will pay now"},
@@ -71,6 +82,8 @@ def test_mandatory_eval_endpoints_full_flow(
 def test_eval_endpoints_return_404_when_disabled(db_session: Session) -> None:
     settings = Settings(
         app_env="production",
+        app_secret_key="prod-test-secret-key-at-least-32-bytes-long!!",
+        llm_provider="mock",
         enable_eval_endpoints=False,
         database_url="sqlite://",
     )
@@ -96,6 +109,7 @@ def test_eval_endpoints_reject_invalid_tms_key(
         tms_mode="mock",
         tms_base_url="http://testserver",
         tms_api_key=TEST_API_KEY,
+        llm_provider="mock",
         enable_eval_endpoints=True,
         database_url="sqlite://",
     )

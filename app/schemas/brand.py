@@ -18,6 +18,13 @@ class BrandCreate(BaseModel):
     no_sunday_delivery: bool = True
     allowed_slots: list[str] = Field(default_factory=lambda: ["morning", "afternoon", "evening"])
     max_reminders: int = Field(default=1, ge=0, le=3)
+    tone: str = Field(default="polite", pattern="^(polite|friendly|concise|professional)$")
+    allowed_actions: list[str] = Field(
+        default_factory=lambda: ["REATTEMPT", "ADDRESS_UPDATE", "PREPAID_LINK", "MARK_RTO"]
+    )
+    allowed_languages: list[str] = Field(
+        default_factory=lambda: ["en", "hi", "hinglish", "ta"]
+    )
     cost_alert_threshold_inr: Decimal = Field(default=Decimal("10.00"), ge=0)
     metadata_json: dict[str, Any] = Field(default_factory=dict)
 
@@ -30,6 +37,9 @@ class BrandUpdate(BaseModel):
     no_sunday_delivery: bool | None = None
     allowed_slots: list[str] | None = None
     max_reminders: int | None = Field(default=None, ge=0, le=3)
+    tone: str | None = Field(default=None, pattern="^(polite|friendly|concise|professional)$")
+    allowed_actions: list[str] | None = None
+    allowed_languages: list[str] | None = None
     cost_alert_threshold_inr: Decimal | None = Field(default=None, ge=0)
 
 
@@ -48,6 +58,9 @@ class BrandRead(BaseModel):
     no_sunday_delivery: bool
     allowed_slots: list[str]
     max_reminders: int
+    tone: str
+    allowed_actions: list[str]
+    allowed_languages: list[str]
     cost_alert_threshold_inr: Decimal
     metadata_json: dict[str, Any]
     created_at: datetime

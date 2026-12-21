@@ -13,7 +13,7 @@ from app.core.database import get_db
 from app.integrations.llm import LLMProvider, build_llm_provider
 from app.integrations.tms.contracts import TMSClient
 from app.integrations.tms.mock_client import MockTMSClient
-from app.integrations.tms.rate_limiter import TokenBucketRateLimiter
+from app.integrations.tms.rate_limiter import KeyedTokenBucketRateLimiter, TokenBucketRateLimiter
 from app.integrations.tms.retry import RetryPolicy
 from app.services.brand_service import BrandService
 from app.services.conversation_engine import ConversationEngine
@@ -23,23 +23,27 @@ from app.services.tms_action_service import TMSActionService
 
 
 @lru_cache
-def get_tms_rate_limiter() -> TokenBucketRateLimiter:
+def get_tms_keyed_rate_limiter() -> KeyedTokenBucketRateLimiter:
     settings = get_settings()
-    return TokenBucketRateLimiter(rate_per_minute=settings.tms_rate_limit_per_minute)
+    return KeyedTokenBucketRateLimiter(rate_per_minute=settings.tms_rate_limit_per_minute)
+
+
+def get_tms_rate_limiter(api_key: str = "") -> TokenBucketRateLimiter:
+    return get_tms_keyed_rate_limiter().for_key(api_key)
 
 
 def build_tms_client_for_key(settings: Settings, api_key: str) -> MockTMSClient:
-    """Create a TMSClient bound to a specific API key (used by eval routes too)."""
+    """Create a TMSClient bound to a specific API key with an isolated per-key limiter."""
     if settings.tms_mode != "mock":
         raise NotImplementedError(
-            "Only TMS_MODE=mock is implemented; live sandbox docs at "
-            "https://d1koyi9gmfyw6w.cloudfront.net/ remain unverified."
+            "Only TMS_MODE=mock is implemented; real sandbox contract from "
+            "https://d1koyi9gmfyw6w.cloudfront.net/ has not been provided yet."
         )
     return MockTMSClient(
         base_url=settings.tms_base_url,
         api_key=api_key,
         timeout_seconds=settings.tms_timeout_seconds,
-        rate_limiter=get_tms_rate_limiter(),
+        rate_limiter=get_tms_keyed_rate_limiter().for_key(api_key),
         retry_policy=RetryPolicy(
             max_retries=settings.tms_max_retries,
             base_delay_seconds=settings.tms_retry_base_delay_seconds,

@@ -18,6 +18,7 @@ are NEVER written to the database, logs, or API responses.
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -40,15 +41,50 @@ from app.schemas.eval_api import (
     EvalSendMessageRequest,
     EvalSendMessageResponse,
 )
+from app.security.crypto import decrypt_secret, encrypt_secret, hash_api_key
 from app.services.conversation_engine import ConversationEngine
 from app.services.ndr_ingestion_service import NDRIngestionService
 from app.services.tms_action_service import TMSActionService
 
 router = APIRouter(prefix="/api/eval", tags=["evaluation"])
 
-# Ephemeral process-local map: conversation_id -> sandbox API key (never persisted or logged).
-_eval_keys_lock = threading.Lock()
-_eval_session_keys: dict[str, str] = {}
+# TTL-bounded AWB -> page index cache keyed ONLY by SHA-256 hash of API key (never raw keys).
+_CACHE_TTL_SECONDS = 300.0
+_awb_cache_lock = threading.Lock()
+_awb_index_cache: dict[str, tuple[float, dict[str, int]]] = {}
+
+
+def clear_awb_index_cache() -> None:
+    """Reset the in-memory AWB index cache (used by tests and admin ops)."""
+    with _awb_cache_lock:
+        _awb_index_cache.clear()
+
+
+def _get_cached_page(api_key_hash: str, awb: str) -> int | None:
+    now = time.monotonic()
+    with _awb_cache_lock:
+        entry = _awb_index_cache.get(api_key_hash)
+        if entry is None:
+            return None
+        expires_at, mapping = entry
+        if now >= expires_at:
+            _awb_index_cache.pop(api_key_hash, None)
+            return None
+        return mapping.get(awb)
+
+
+def _record_cached_pages(api_key_hash: str, awbs: list[str], page: int) -> None:
+    now = time.monotonic()
+    with _awb_cache_lock:
+        entry = _awb_index_cache.get(api_key_hash)
+        if entry is None or now >= entry[0]:
+            mapping: dict[str, int] = {}
+            expires_at = now + _CACHE_TTL_SECONDS
+        else:
+            expires_at, mapping = entry
+        for awb in awbs:
+            mapping[awb] = page
+        _awb_index_cache[api_key_hash] = (expires_at, mapping)
 
 
 def _require_eval_enabled(settings: Settings = Depends(get_settings)) -> Settings:
@@ -65,20 +101,19 @@ def _find_or_ingest_awb(
     db: Session,
     tms_client: TMSClient,
     awb: str,
+    api_key: str,
     page_size: int = 50,
     max_pages: int = 40,
 ):
-    """Validate API key against TMS, locate shipment/NDR for AWB, and ingest if missing."""
-    # Always verify the supplied key against the TMS first (so invalid keys fail with 401).
+    """Validate API key against TMS, locate shipment/NDR for AWB using cached page index, and ingest."""
     ingestion = NDRIngestionService(db, tms_client)
     ship_repo = ShipmentRepository(db)
     ndr_repo = NDREventRepository(db)
+    key_hash = hash_api_key(api_key)
 
-    page = 1
-    found_awb = False
-    while page <= max_pages:
+    def _fetch_page(page_num: int):
         try:
-            feed = tms_client.fetch_ndr_page(page=page, page_size=page_size)
+            return tms_client.fetch_ndr_page(page=page_num, page_size=page_size)
         except TMSClientError as exc:
             if exc.http_status in (401, 403):
                 raise HTTPException(
@@ -87,15 +122,39 @@ def _find_or_ingest_awb(
                 ) from None
             raise
 
+    # Fast path: if we already know which page holds this AWB for this key, fetch just that page
+    # (which also validates the supplied key against the TMS in 1 request instead of scanning 40!).
+    cached_page = _get_cached_page(key_hash, awb)
+    pages_checked: set[int] = set()
+    found_awb = False
+    if cached_page is not None:
+        feed = _fetch_page(cached_page)
+        pages_checked.add(cached_page)
+        _record_cached_pages(key_hash, [item.awb for item in feed.items], cached_page)
         for item in feed.items:
             if item.awb == awb:
                 ingestion.ingest_event(item)
                 db.commit()
                 found_awb = True
                 break
-        if found_awb or not feed.has_more or not feed.items:
-            break
-        page += 1
+
+    if not found_awb:
+        page = 1
+        while page <= max_pages:
+            if page in pages_checked:
+                page += 1
+                continue
+            feed = _fetch_page(page)
+            _record_cached_pages(key_hash, [item.awb for item in feed.items], page)
+            for item in feed.items:
+                if item.awb == awb:
+                    ingestion.ingest_event(item)
+                    db.commit()
+                    found_awb = True
+                    break
+            if found_awb or not feed.has_more or not feed.items:
+                break
+            page += 1
 
     shipment = ship_repo.get_by_awb(awb)
     if shipment is None:
@@ -114,13 +173,13 @@ def eval_create_conversation(
     llm_provider: LLMProvider = Depends(get_llm_provider),
     settings: Settings = Depends(_require_eval_enabled),
 ) -> EvalCreateConversationResponse:
-    # Support FastAPI dependency overrides on get_tms_client cleanly during tests.
     tms_client = build_tms_client_for_key(settings, body.tms_api_key)
     try:
         ndr_event = _find_or_ingest_awb(
             db=db,
             tms_client=tms_client,
             awb=body.awb.strip(),
+            api_key=body.tms_api_key,
             page_size=settings.tms_page_size,
         )
         if ndr_event is None:
@@ -139,11 +198,17 @@ def eval_create_conversation(
             ndr_id=ndr_event.ndr_id,
             channel=ConversationChannel.WHATSAPP,
         )
-        conv_id_str = str(result.conversation_id)
-        with _eval_keys_lock:
-            _eval_session_keys[conv_id_str] = body.tms_api_key
+        # Store the supplied tenant key encrypted per conversation in PostgreSQL/SQLite
+        # so multi-instance serverless workers always authenticate with the right tenant.
+        conv = ConversationRepository(db).get_by_id(result.conversation_id)
+        if conv is not None:
+            conv.tms_api_key_encrypted = encrypt_secret(
+                body.tms_api_key,
+                master_secret=settings.encryption_secret(),
+            )
+            db.commit()
         return EvalCreateConversationResponse(
-            conversation_id=conv_id_str,
+            conversation_id=str(result.conversation_id),
             messages=[EvalMessageItem(text=t) for t in result.outbound_messages],
         )
     finally:
@@ -164,8 +229,13 @@ def eval_send_message(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found."},
         )
-    with _eval_keys_lock:
-        api_key = _eval_session_keys.get(str(conversation_id), settings.tms_api_key)
+    if conv.tms_api_key_encrypted:
+        api_key = decrypt_secret(
+            conv.tms_api_key_encrypted,
+            master_secret=settings.encryption_secret(),
+        )
+    else:
+        api_key = settings.tms_api_key
 
     tms_client = build_tms_client_for_key(settings, api_key)
     try:

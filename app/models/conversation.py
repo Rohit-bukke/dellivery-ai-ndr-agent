@@ -15,6 +15,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -98,6 +99,8 @@ class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     last_decision: Mapped[str | None] = mapped_column(String(64), nullable=True)
     escalation_reason: Mapped[str | None] = mapped_column(String(160), nullable=True)
     ai_provider: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Authenticated Fernet ciphertext of per-conversation eval TMS key (never exposed in API schemas).
+    tms_api_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     state_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
 
     detected_language: Mapped[str | None] = mapped_column(String(16), nullable=True)

@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
+    settings.validate_runtime_security()
     logger.info(
         "Starting Dellivery AI NDR Agent backend",
         extra={"environment": settings.app_env, "tms_mode": settings.tms_mode},
@@ -32,6 +33,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
+    cfg.validate_runtime_security()
     configure_logging(cfg.log_level)
 
     app = FastAPI(

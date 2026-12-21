@@ -43,6 +43,17 @@ class BrandConfiguration(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         default=lambda: ["morning", "afternoon", "evening"],
     )
     max_reminders: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    tone: Mapped[str] = mapped_column(String(24), nullable=False, default="polite")
+    allowed_actions: Mapped[list[str]] = mapped_column(
+        JSONType,
+        nullable=False,
+        default=lambda: ["REATTEMPT", "ADDRESS_UPDATE", "PREPAID_LINK", "MARK_RTO"],
+    )
+    allowed_languages: Mapped[list[str]] = mapped_column(
+        JSONType,
+        nullable=False,
+        default=lambda: ["en", "hi", "hinglish", "ta"],
+    )
     cost_alert_threshold_inr: Mapped[Decimal] = mapped_column(
         Numeric(10, 2),
         nullable=False,

@@ -66,3 +66,47 @@ class TokenBucketRateLimiter:
                 sleep_for = deficit / self._refill_per_second
             self._sleeper(sleep_for)
             waited += sleep_for
+
+
+class KeyedTokenBucketRateLimiter:
+    """Maintains an independent TokenBucketRateLimiter per API key hash.
+
+    Ensures one tenant's traffic never consumes another tenant's 30 req/min quota
+    and avoids storing plaintext API keys in memory maps.
+    """
+
+    def __init__(
+        self,
+        rate_per_minute: int = 25,
+        *,
+        capacity: int | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleeper: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.rate_per_minute = rate_per_minute
+        self.capacity = capacity
+        self._clock = clock
+        self._sleeper = sleeper
+        self._lock = threading.Lock()
+        self._buckets: dict[str, TokenBucketRateLimiter] = {}
+
+    def for_key(self, api_key: str) -> TokenBucketRateLimiter:
+        from app.security.crypto import hash_api_key
+
+        bucket_id = hash_api_key(api_key or "__default__")
+        with self._lock:
+            limiter = self._buckets.get(bucket_id)
+            if limiter is None:
+                limiter = TokenBucketRateLimiter(
+                    rate_per_minute=self.rate_per_minute,
+                    capacity=self.capacity,
+                    clock=self._clock,
+                    sleeper=self._sleeper,
+                )
+                self._buckets[bucket_id] = limiter
+            return limiter
+
+    def bucket_count(self) -> int:
+        with self._lock:
+            return len(self._buckets)
+
