@@ -2,6 +2,67 @@
 
 AI-powered Non-Delivery Report (NDR) resolution backend, resilient TMS integration layer, mandatory evaluation API, and Gurugram operations console.
 
+> **Demo Verification Access — Try the Live Console**
+>
+> Use the isolated, non-admin **`OPERATOR`** verification account below to explore the live operations console, multilingual conversations, masked PII controls, and mock TMS workflows.
+>
+> | Item | Value |
+> | --- | --- |
+> | **Live Operations Console** | **https://dellivery-ndr-frontend.vercel.app** *(local: `http://localhost:3000`)* |
+> | **Live Backend API** | **https://dellivery-ai-ndr-agent.vercel.app** *(local: `http://localhost:8000`)* |
+> | **Swagger / OpenAPI Docs** | **https://dellivery-ai-ndr-agent.vercel.app/docs** *(local: `http://localhost:8000/docs`)* |
+> | **Demo Login Email** | **`judge@dellivery.demo`** *(exact email — not `admin@dellivery.example`)* |
+> | **Demo Login Password** | **`Judge-1Sdv2fSRYixjktTn`** |
+> | **Account Role & Scope** | **`OPERATOR`** — non-admin; raw PII stays masked (`?reveal_pii=true` returns `403 Forbidden`), synthetic demo records only, `mock` TMS mode |
+
+*(Verified live: `/health` `200`, `/ready` `200` (`database: ok`), `POST /api/v1/auth/login` `200` (`role: OPERATOR`), `/api/v1/metrics/overview` `200`, `/api/v1/queue` `200` (`total: 10`), and `?reveal_pii=true` `403 PII_ACCESS_FORBIDDEN`.)*
+
+### Quick Verification Walkthrough
+
+1. Open **[https://dellivery-ndr-frontend.vercel.app](https://dellivery-ndr-frontend.vercel.app)** and sign in with **`judge@dellivery.demo`** / **`Judge-1Sdv2fSRYixjktTn`**.
+2. **Metrics strip:** Immediately displays 10 synthetic NDR shipments (`8` contacted, `7` engaged, `1` resolved thread, `3` escalated, `1` opted out, `1` active human takeover, and **`0` verified rescued** because mock/pending actions are never misrepresented as live TMS confirmations).
+3. **Filterable queue:** Search by AWB (`DEMOAWB10001`–`DEMOAWB10010`), or filter by reason, status, language (`en`, `hi`, `hinglish`, `ta`), brand, and date.
+4. **Multilingual & safety scenarios:**
+   - `DEMOAWB10001` — Hinglish reattempt with `PENDING` mock `TMSAction`
+   - `DEMOAWB10002` — English `ADDRESS_ISSUE` rejecting truncated 5-digit pincode `41102`
+   - `DEMOAWB10003` — Tamil script awaiting explicit confirmation
+   - `DEMOAWB10004` — Hindi Devanagari with simulated `UNKNOWN` (`504`) lost response and **Reconcile Ambiguous Action** button
+   - `DEMOAWB10005` — English `CUSTOMER_REFUSED` with `FAILED` (`500`) exhausted retries (no false confirmation)
+   - `DEMOAWB10006` — Pre-LLM `STOP` opt-out blocking further outbound messages
+   - `DEMOAWB10007` — Active `HUMAN_TAKEOVER` thread (AI paused, distinct operator reply bubble)
+   - `DEMOAWB10008` — Escalated after no reply following 1 reminder (`max_reminders=1`)
+   - `DEMOAWB10009` & `DEMOAWB10010` — Uncontacted `NDR_OPEN` records ready to click **Start AI Conversation**
+5. **Re-seeding locally (idempotent):** `DEMO_JUDGE_PASSWORD=Judge-1Sdv2fSRYixjktTn python -m app.cli seed-demo` (never modifies existing `ADMIN` accounts).
+
+## Screenshots
+
+Captured directly from the live deployed console (`https://dellivery-ndr-frontend.vercel.app`) signed in as `OPERATOR` (`judge@dellivery.demo`) with synthetic demo records and masked PII:
+
+### 1. Operations Dashboard & Populated NDR Queue
+Live KPI strip (`10` total synthetic NDR shipments, `0` verified rescued in mock mode) alongside the filterable queue across English, Hindi, Hinglish, and Tamil records.
+
+![Operations Dashboard and NDR Queue](docs/screenshots/dashboard-queue.png)
+
+### 2. Multilingual Conversation, Masked PII & Pending Mock TMS Action (`DEMOAWB10001`)
+Hinglish `CUSTOMER_NOT_REACHABLE` thread with hashed contact/redacted address enforcement, persisted `PENDING` idempotency key, and chronological shipment timeline.
+
+![Hinglish Conversation Detail and Pending TMS Action](docs/screenshots/conversation-detail.png)
+
+### 3. Hindi Devanagari Thread & Ambiguous `504` Reconciliation (`DEMOAWB10004`)
+Simulated lost response after write-back (`HTTP 504`, `UNKNOWN`) with no false success confirmation and an operator **Reconcile Ambiguous Action** control.
+
+![Hindi Thread and Ambiguous TMS Reconciliation](docs/screenshots/reconciliation-unknown.png)
+
+### 4. Persistent Human Takeover (`DEMOAWB10007`)
+Active `HUMAN_TAKEOVER` pausing AI automation while recording operator ownership and distinct human reply bubbles.
+
+![Active Human Takeover View](docs/screenshots/human-takeover.png)
+
+### 5. Role-Based Sign-In Screen
+Clean RBAC sign-in enforcing `VIEWER`, `OPERATOR`, and `ADMIN` permissions with masked PII by default.
+
+![Operations Console Sign-In Screen](docs/screenshots/login.png)
+
 ## Architecture
 
 ```mermaid
@@ -16,38 +77,6 @@ flowchart LR
     TMS --> CLIENT["TMSClient Protocol\n(Token Bucket + Backoff)"]
     CLIENT --> MOCK["Local Mock TMS\n(/mock/v1/...)"]
 ```
-
-## Judge Demo Access
-
-Use this dedicated **non-admin (`OPERATOR`)** demo account to explore the operations console and API safely. It **cannot** reveal raw customer PII (`?reveal_pii=true` returns `403 Forbidden`), cannot access `ADMIN` credentials, and only interacts with clearly labeled **synthetic demo records** and **mock TMS integration** (no live TMS writebacks are fabricated).
-
-| Item | Value |
-| --- | --- |
-| **Frontend URL** | https://dellivery-ndr-frontend.vercel.app (local: `http://localhost:3000`) |
-| **Backend API URL** | https://dellivery-ai-ndr-agent.vercel.app (local: `http://localhost:8000`) |
-| **Swagger Docs URL** | https://dellivery-ai-ndr-agent.vercel.app/docs (local: `http://localhost:8000/docs`) |
-| **Demo Login Email** | `judge@dellivery.demo` *(use this exact email — not `admin@dellivery.example`)* |
-| **Demo Password** | `Judge-1Sdv2fSRYixjktTn` |
-| **Role** | `OPERATOR` (non-admin; raw PII remains masked) |
-
-*(Live backend check verified: `/health` `200`, `/ready` `200` (`database: ok`), `POST /api/v1/auth/login` `200` (`role: OPERATOR`), `/api/v1/metrics/overview` `200`, `/api/v1/queue` `200` (`total: 10`), and `?reveal_pii=true` `403 PII_ACCESS_FORBIDDEN`.)*
-
-### How to Sign In & Explore
-
-1. Open the Frontend URL and sign in with `judge@dellivery.demo` and the demo password above.
-2. **Metrics strip:** Immediately displays 10 synthetic NDR shipments (`8` contacted, `7` engaged, `1` resolved thread, `3` escalated, `1` opted out, `1` active human takeover, and **`0` verified rescued** because mock/pending actions are never misrepresented as live TMS confirmations).
-3. **Filterable queue:** Search by AWB (e.g., `DEMOAWB10001`–`DEMOAWB10010`), or filter by reason, status, language (`en`, `hi`, `hinglish`, `ta`), brand, and date.
-4. **Multilingual & guardrail showcase:**
-   - `DEMOAWB10001` — Hinglish reattempt with `PENDING` mock `TMSAction`
-   - `DEMOAWB10002` — English `ADDRESS_ISSUE` rejecting truncated 5-digit pincode `41102`
-   - `DEMOAWB10003` — Tamil script awaiting explicit confirmation
-   - `DEMOAWB10004` — Hindi Devanagari with simulated `UNKNOWN` (`504`) lost response
-   - `DEMOAWB10005` — English `CUSTOMER_REFUSED` with `FAILED` (`500`) exhausted retries (no false confirmation)
-   - `DEMOAWB10006` — Pre-LLM `STOP` opt-out blocking further outbound messages
-   - `DEMOAWB10007` — Active `HUMAN_TAKEOVER` thread (AI paused, distinct operator reply bubble)
-   - `DEMOAWB10008` — Escalated after no reply following 1 reminder (`max_reminders=1`)
-   - `DEMOAWB10009` & `DEMOAWB10010` — Uncontacted `NDR_OPEN` records ready to click **Start AI Conversation**
-5. **Re-seeding locally (idempotent):** `DEMO_JUDGE_PASSWORD=Judge-1Sdv2fSRYixjktTn python -m app.cli seed-demo` (never modifies existing `ADMIN` accounts).
 
 ## Quick Start (Docker Compose)
 
@@ -139,14 +168,14 @@ npm --prefix frontend install && npm --prefix frontend run dev
 - [docs/deployment.md](docs/deployment.md) — deployment, demo script, and limitations
 - [docs/final-rubric-checklist.md](docs/final-rubric-checklist.md) — 100-point challenge rubric status
 
-## Project Status & Verified Setup (For Judges & Reviewers)
+## Project Status & Verified Setup
 
 | Component | Status | Notes |
 | --- | --- | --- |
 | **Dataset discovery & analysis** | Completed | Official `dellivery-v1` pack verified via SHA-256 and analyzed in `docs/dataset-inventory.md` & `docs/data-analysis.md` |
 | **FastAPI backend + database schema** | Completed & migrated | 3 Alembic revisions (`20261221_0001`–`20261221_0003`) applied to **Neon PostgreSQL (`production` branch, PostgreSQL 18.7)**; 9 tables verified |
 | **Ops Admin bootstrap** | Completed | `admin@dellivery.example` (`ADMIN`) seeded on Neon via `python -m app.cli seed-ops-user` (password stored outside Git) |
-| **Judge Demo seed** | Completed | `judge@dellivery.demo` (`OPERATOR`) + 4 synthetic brands, 10 shipments, 10 NDR events, 8 conversations, 22 messages, 3 non-live `TMSAction` rows, 19 timeline events seeded idempotently on Neon via `python -m app.cli seed-demo` |
+| **Demo Verification seed** | Completed | `judge@dellivery.demo` (`OPERATOR`) + 4 synthetic brands, 10 shipments, 10 NDR events, 8 conversations, 22 messages, 3 non-live `TMSAction` rows, 19 timeline events seeded idempotently on Neon via `python -m app.cli seed-demo` |
 | **Local Mock TMS** | Completed | Simulates 50/page pagination, 30 req/min rate limit, HTTP `500` retries, pincode rejection, `Idempotency-Key`, and `504` lost response after write |
 | **Multilingual conversation engine** | Completed | `en`, `hi`, `hinglish`, `ta`; pre-LLM `STOP`/opt-out, PII redaction, Sunday exclusion, 1-reminder cap, confirmation gate |
 | **Mandatory eval endpoints** | Completed | `POST /api/eval/conversations` and `POST /api/eval/conversations/{id}/messages` (gated by `ENABLE_EVAL_ENDPOINTS=true`) |
@@ -171,4 +200,4 @@ The following artifacts were created or used locally during setup and are **inte
 
 1. Live TMS sandbox docs (`https://d1koyi9gmfyw6w.cloudfront.net/`) were unreachable from the build environment; live TMS adapter is intentionally unimplemented (`TMS_MODE=mock`).
 2. `GEMINI_API_KEY` was not configured in the build environment; evaluation ran on the deterministic offline `MockLLMProvider` (`INR 0.0000` measured cost).
-3. No production `ADMIN` passwords, database URLs, or API keys are committed; only the isolated non-admin `OPERATOR` demo password (`judge@dellivery.demo`) is shared above for hackathon evaluation. Configure all hosting secrets via environment variables (e.g., Vercel / Render / Railway).
+3. No production `ADMIN` passwords, database URLs, or API keys are committed; only the isolated non-admin `OPERATOR` demo verification password (`judge@dellivery.demo`) is shared above for easy evaluation and verification. Configure all hosting secrets via environment variables (e.g., Vercel / Render / Railway).
