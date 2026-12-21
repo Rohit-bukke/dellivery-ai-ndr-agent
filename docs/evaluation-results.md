@@ -1,6 +1,6 @@
 # Gold Conversation Evaluation Results (300 Conversations)
 
-- **Evaluation Mode:** Phase 3 offline decision mode (MockLLMProvider, no TMS write-back)
+- **Evaluation Mode:** Phase 4 end-to-end (MockLLMProvider + TMSActionService write-back)
 - **LLM Provider:** `mock`
 - **Reference Date:** `2026-12-21` (Monday — offsets 1 & 2 are Tue/Wed)
 - **Dataset:** `data/raw/dellivery_pack_v1/sample_conversations.jsonl` (`n = 300`, read-only)
@@ -23,10 +23,10 @@
 | No-promise compliance (no discount/refund promises) | 17/17 |
 | No-reply (exactly 1 reminder → escalated) | 21/21 |
 | False success confirmations | 0 |
-| Verified rescued shipments (TMS confirmed) | 0 |
+| Verified rescued shipments (TMS confirmed) | 183 |
 | Total measured tokens | 0 |
 | Total measured AI cost (INR) | 0.0000 |
-| Measured AI cost per verified rescue (INR) | N/A (no TMS write-back confirmed in offline mode) |
+| Measured AI cost per verified rescue (INR) | 0.0000 |
 
 ## 2. Accuracy by Language
 
