@@ -1,0 +1,35 @@
+# Raw challenge dataset (contains customer names, phone numbers, and addresses)
+data/raw/
+*.zip
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs and local databases
+logs/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+.next/
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
