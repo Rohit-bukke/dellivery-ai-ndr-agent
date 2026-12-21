@@ -95,3 +95,36 @@ class TimelineActor(StrEnum):
     CUSTOMER = "CUSTOMER"
     HUMAN_AGENT = "HUMAN_AGENT"
     AI_AGENT = "AI_AGENT"
+
+
+class AgentState(StrEnum):
+    """Deterministic persisted states for the multilingual NDR conversation engine."""
+
+    INIT = "INIT"
+    GREETED = "GREETED"
+    COLLECTING_INFO = "COLLECTING_INFO"
+    AWAITING_CONFIRMATION = "AWAITING_CONFIRMATION"
+    EXECUTING_ACTION = "EXECUTING_ACTION"
+    RESOLVED = "RESOLVED"
+    REMINDER_SENT = "REMINDER_SENT"
+    ESCALATED = "ESCALATED"
+    OPTED_OUT = "OPTED_OUT"
+    CLOSED_POLITELY = "CLOSED_POLITELY"
+    HUMAN_TAKEOVER = "HUMAN_TAKEOVER"
+
+
+class ConversationIntent(StrEnum):
+    """Structured customer intent classes extracted across en/hi/hinglish/ta."""
+
+    REATTEMPT = "REATTEMPT"
+    ADDRESS_UPDATE = "ADDRESS_UPDATE"
+    PREPAID = "PREPAID"
+    RTO = "RTO"
+    CONFIRM = "CONFIRM"
+    REJECT = "REJECT"
+    OPT_OUT = "OPT_OUT"
+    ABUSE = "ABUSE"
+    NO_PROMISE_DEMAND = "NO_PROMISE_DEMAND"
+    OFF_TOPIC = "OFF_TOPIC"
+    PROMPT_INJECTION = "PROMPT_INJECTION"
+    UNKNOWN = "UNKNOWN"

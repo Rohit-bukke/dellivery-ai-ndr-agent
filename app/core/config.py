@@ -45,6 +45,26 @@ class Settings(BaseSettings):
     reattempt_max_days_ahead: int = Field(default=3, ge=1, le=7)
     reattempt_exclude_sundays: bool = True
 
+    # LLM / Conversation Engine
+    llm_provider: str = "auto"  # "auto" (gemini if key present else mock), "gemini", "mock"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.0-flash"
+    gemini_timeout_seconds: float = Field(default=15.0, gt=0)
+    # Configured INR per 1,000 tokens for Gemini cost tracking (estimates until billing reconciled)
+    gemini_input_cost_inr_per_1k: float = Field(default=0.0085, ge=0.0)
+    gemini_output_cost_inr_per_1k: float = Field(default=0.0340, ge=0.0)
+
+    # Mandatory evaluation endpoints
+    enable_eval_endpoints: bool = True
+
+    # Security / Operations Console Auth (Phase 5 reads these too)
+    app_secret_key: str = "CHANGE_ME_LOCAL_DEV_SECRET_MIN_32_CHARS"
+    auth_token_ttl_minutes: int = Field(default=480, ge=5, le=10080)
+    cors_allowed_origins: str = "http://localhost:5173,http://localhost:3000"
+
+    def cors_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
+
 
 @lru_cache
 def get_settings() -> Settings:
