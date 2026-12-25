@@ -4,8 +4,8 @@
 
 - **Live Frontend (Vercel):** https://dellivery-ndr-frontend.vercel.app
 - **Live Backend API (Vercel):** https://dellivery-ai-ndr-agent.vercel.app (`/docs`, `/health`, `/ready`)
-- **Database (Neon PostgreSQL):** Managed PostgreSQL (`production` branch, PostgreSQL 18.7) — migrated through `20261221_0003` (run `alembic upgrade head` after deploying commit `20261221_0004` to add `conversations.tms_api_key_encrypted` and brand policy columns).
-- **TMS Integration Mode:** `TMS_MODE=mock` — the live sandbox documentation at `https://d1koyi9gmfyw6w.cloudfront.net/` could not be resolved from this build VM (`Could not resolve host`), so real `/v1/...` contracts have **not** been invented or deployed.
+- **Database (Neon PostgreSQL):** Managed PostgreSQL (`production` branch, PostgreSQL 18.7) — migrated through **`20261221_0004 (head)`**.
+- **TMS Integration Mode:** **`LiveTMSClient` implemented and verified end-to-end** against `https://d2fx6o52qv8n2b.cloudfront.net` (tenant `tc50b039f`, `DLVSC56A5FF6` → `REATTEMPT_SCHEDULED` `2026-12-26 evening`; see [tms-sandbox.md](tms-sandbox.md)). Set `TMS_MODE=live` and `TMS_BASE_URL=https://d2fx6o52qv8n2b.cloudfront.net` in Vercel env vars to switch the hosted deployment from mock to live sandbox mode.
 - **LLM Provider Status:** `GeminiLLMProvider` is upgraded to `gemini-3.8-flash` (header auth, strict JSON `responseSchema`, today's IST date, retries + safe deterministic fallback). Live calls to `generativelanguage.googleapis.com` with the VM's `GEMINI_API_KEY` returned `HTTP 400 API_KEY_INVALID` (`starts_with_AIza: False`), so live Gemini evaluation must be run with a valid `AIza...` key configured directly in the host environment.
 
 Both the **backend** (`Dockerfile`) and **frontend** (`frontend/Dockerfile` + `frontend/nginx.conf`) remain containerized for independent or unified deployment.
@@ -20,7 +20,7 @@ In addition to `.env.production.example`, configure:
 - `DATABASE_URL` — PostgreSQL connection string (`postgresql+psycopg://...`).
 - `CORS_ALLOWED_ORIGINS=https://dellivery-ndr-frontend.vercel.app`
 - `ENABLE_EVAL_ENDPOINTS=true`
-- `TMS_MODE=mock` *(switch to `live` only after real sandbox docs are implemented)*
+- `TMS_MODE=live` and `TMS_BASE_URL=https://d2fx6o52qv8n2b.cloudfront.net` *(keep `mock` only for local offline tests)*
 - `LLM_PROVIDER=gemini` *(or `auto` / `mock`)*, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.8-flash`, `GEMINI_MAX_RETRIES=2`
 - `AUTO_INTAKE_ENABLED=false` *(set `true` on scheduled worker / cron once live TMS is connected)*
 - `REMINDER_DELAY_MINUTES=120`

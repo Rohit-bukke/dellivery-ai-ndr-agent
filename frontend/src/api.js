@@ -85,4 +85,6 @@ export const api = {
       body: { text },
       token: '',
     }),
+  evalHarnessReport: () => request('/api/v1/eval-harness/report'),
+  evalHarnessRun: () => request('/api/v1/eval-harness/run', { method: 'POST' }),
 };

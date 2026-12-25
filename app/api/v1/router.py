@@ -10,6 +10,7 @@ from app.api.v1 import (
     brands,
     chat,
     conversations,
+    eval_harness,
     ndr_events,
     shipments,
 )
@@ -24,3 +25,4 @@ api_v1_router.include_router(conversations.router)
 api_v1_router.include_router(analytics.router)
 api_v1_router.include_router(automation.router)
 api_v1_router.include_router(chat.router)
+api_v1_router.include_router(eval_harness.router)

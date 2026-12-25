@@ -156,33 +156,35 @@ npm --prefix frontend install && npm --prefix frontend run dev
 
 ## Documentation Index
 
+- [ARCHITECTURE.md](ARCHITECTURE.md) — system architecture, Mermaid flow diagram, security & week-1 metrics
 - [docs/discovery.md](docs/discovery.md) — 2-page discovery brief
 - [docs/dataset-inventory.md](docs/dataset-inventory.md) — official release checksum & storage inventory
 - [docs/data-analysis.md](docs/data-analysis.md) — schemas, distributions, data-quality findings
-- [docs/tms-api-analysis.md](docs/tms-api-analysis.md) — confirmed TMS constraints & access blocker report
-- [docs/tms-mock-contract.md](docs/tms-mock-contract.md) — mock-only `/mock/v1/...` contract
-- [docs/architecture.md](docs/architecture.md) — layered architecture & state machine
+- [docs/tms-sandbox.md](docs/tms-sandbox.md) — **verified live TMS sandbox contract** (`https://d2fx6o52qv8n2b.cloudfront.net`)
+- [docs/tms-api-analysis.md](docs/tms-api-analysis.md) — earlier CloudFront access notes & confirmed constraints
+- [docs/tms-mock-contract.md](docs/tms-mock-contract.md) — local mock-only `/mock/v1/...` contract
+- [docs/architecture.md](docs/architecture.md) — detailed layered architecture & state machine
 - [docs/database-design.md](docs/database-design.md) — ERD, tables, constraints, indexes
-- [docs/evaluation-results.md](docs/evaluation-results.md) — real 300-conversation evaluation metrics
+- [docs/evaluation-results.md](docs/evaluation-results.md) — real 300-conversation gold + 20-case held-out paraphrase metrics
 - [docs/testing.md](docs/testing.md) — test matrix and verification results
-- [docs/deployment.md](docs/deployment.md) — deployment, demo script, and limitations
-- [docs/final-rubric-checklist.md](docs/final-rubric-checklist.md) — 100-point challenge rubric status
+- [docs/deployment.md](docs/deployment.md) — deployment, env vars, worker cron, and limitations
+- [docs/final-rubric-checklist.md](docs/final-rubric-checklist.md) — honest 100-point challenge rubric status
 
 ## Project Status & Verified Setup
 
 | Component | Status | Notes |
 | --- | --- | --- |
-| **Dataset discovery & analysis** | Completed | Official `dellivery-v1` pack verified via SHA-256 and analyzed in `docs/dataset-inventory.md` & `docs/data-analysis.md` |
-| **FastAPI backend + database schema** | Completed | 4 Alembic revisions (`20261221_0001`–`20261221_0004`); encrypted per-conversation eval keys (`Fernet`), per-brand `tone`/`allowed_actions`/`allowed_languages`, production `APP_SECRET_KEY` startup guard |
-| **Ops Admin bootstrap** | Completed | `admin@dellivery.example` (`ADMIN`) seeded on Neon via `python -m app.cli seed-ops-user` (password stored outside Git) |
-| **Demo Verification seed** | Completed | `judge@dellivery.demo` (`OPERATOR`) + 4 synthetic brands, 10 shipments, 10 NDR events, 8 conversations, 22 messages, 3 non-live `TMSAction` rows, 19 timeline events seeded idempotently on Neon via `python -m app.cli seed-demo` |
-| **Local Mock TMS** | Completed | 120 synthetic fallback events (fresh-clone/CI safe), 50/page pagination, **per-key** rate limiter, HTTP `500` retries with jitter, pincode rejection, `Idempotency-Key`, and `504` lost response after write |
+| **Architecture & discovery** | Completed | Root [ARCHITECTURE.md](ARCHITECTURE.md) + [docs/discovery.md](docs/discovery.md) (`<= 2 pages`) + `dellivery_pack_v1` & `v1.1` verified (`v1.1` SHA-256 `29a1c528...c1fb`) |
+| **Live TMS sandbox (`LiveTMSClient`)** | **Completed & E2E verified** | Verified against `https://d2fx6o52qv8n2b.cloudfront.net` (tenant `tc50b039f`, direct `GET /v1/ndr?awb=`, real pincode check, shipment-timeline reconciliation, `DLVSC56A5FF6` → `REATTEMPT_SCHEDULED` `2026-12-26 evening`) |
+| **FastAPI backend + database schema** | Completed & migrated | 4 Alembic revisions (`20261221_0001`–`20261221_0004`) applied to **Neon PostgreSQL (`production`)**; encrypted per-conversation eval keys (`Fernet`), per-brand policies, production `APP_SECRET_KEY` guard |
+| **Ops Admin & Demo Verification** | Completed | `admin@dellivery.example` (`ADMIN`, password outside Git) + `judge@dellivery.demo` (`OPERATOR`) + 10 synthetic showcase rows seeded idempotently on Neon |
+| **Local Mock TMS** | Completed | 120 synthetic fallback events (fresh-clone/CI safe), 50/page pagination, **per-key** rate limiter, HTTP `500` retries with jitter, `Idempotency-Key`, and `504` lost response after write |
 | **Multilingual conversation engine** | Completed | `en`, `hi`, `hinglish`, `ta`; 5 distinct reason greetings; weekday/calendar/`after 5`/`shyam` parsing; `ஆமாம்` yes; RTO paraphrases; inline landmark parsing; fixed opt-out (`bus stop` safe); post-resolved follow-up guard; `gemini-3.8-flash` + strict `responseSchema` + retries & fallback |
 | **WhatsApp web chat & automation** | Completed | Customer-facing WhatsApp-style chat (`/?view=chat&awb=...`, rate-limited, turn-capped, masked PII), auto-intake poller & signed webhook (`POST /api/v1/webhooks/ndr`), delayed single-reminder worker (`POST /api/v1/workers/reminders`, `python -m app.cli run-workers`) |
-| **Mandatory eval endpoints** | Completed | `POST /api/eval/conversations` and `POST /api/eval/conversations/{id}/messages` with DB-encrypted tenant keys and AWB page-index cache |
-| **Gold & paraphrase eval** | Completed (mock mode) | **300/300** gold + **20/20** held-out paraphrases (`MockLLMProvider`, `INR 0.0000` cost; live Gemini blocked by `API_KEY_INVALID` in VM) |
-| **Automated tests, lint & CI** | Passing | **101 passed, 0 failed** locally (fresh-clone CI workflow `.github/workflows/ci.yml` added); `ruff check .` clean; Alembic `0001`–`0004` round-trip verified |
-| **Ops console (`frontend/`)** | Built & live | React + Vite (`npm run build`); 10s auto-refresh (pauses while typing), `MOCK TMS` pill, **Customer Chat** link, RBAC + takeover + audited PII reveal |
+| **AI Eval Harness & Safety Red-Team** | Completed | `GET /api/v1/eval-harness/report`, `POST /api/v1/eval-harness/run`, and **AI Eval Harness** tab inside the Ops Console (`300/300` gold snapshot, live runnable `20/20` paraphrases, `7/7` safety checks, verified live sandbox proof) |
+| **Mandatory eval endpoints** | Completed | `POST /api/eval/conversations` and `POST /api/eval/conversations/{id}/messages` with direct `?awb=` live lookup, DB-encrypted tenant keys, and AWB page-index cache |
+| **Automated tests, lint & CI** | Passing | Full `pytest` suite + fresh-clone CI workflow (`.github/workflows/ci.yml`); `ruff check .` clean; Alembic `0001`–`0004` round-trip verified |
+| **Ops console (`frontend/`)** | Built & live | React + Vite (`npm run build`); 10s auto-refresh (pauses while typing), **Customer Chat** & **AI Eval Harness** views, RBAC + takeover + audited PII reveal |
 
 ### Local-Only / Gitignored Files
 
@@ -190,16 +192,17 @@ The following artifacts were created or used locally during setup and are **inte
 
 | Path | Reason Excluded |
 | --- | --- |
-| `data/raw/` | Official challenge dataset containing sample customer names, phone numbers, and street addresses |
+| `data/raw/` | Official challenge datasets (`v1` & `v1.1`) containing sample customer names, phone numbers, and street addresses |
 | `.neon` | Local Neon CLI project-link metadata |
 | `.env`, `.env.local` | Local database connection strings and runtime environment variables |
+| `.env.sandbox.local` | Owner-only (`0600`) live TMS sandbox tenant API key (`tc50b039f`) |
 | `.env.ops-admin.local` | Owner-only (`0600`) generated password file for the seeded `admin@dellivery.example` account |
 | `.env.demo.local` | Owner-only (`0600`) local copy of the non-admin `judge@dellivery.demo` password used during seeding |
 | `frontend/dist/`, `node_modules/`, `.venv/` | Build outputs and local dependencies |
 
 ## Key Limitations (Honest Disclosure)
 
-1. Live TMS sandbox docs (`https://d1koyi9gmfyw6w.cloudfront.net/`) were unreachable from the build environment (`Could not resolve host`); live TMS adapter (`TMS_MODE=live`) and live sandbox demo records are intentionally unimplemented until docs are provided.
-2. Live Gemini calls (`generativelanguage.googleapis.com/v1beta/models`) returned `HTTP 400 API_KEY_INVALID` on the VM's saved key (`starts_with_AIza: False`); evaluation ran on `MockLLMProvider` (`INR 0.0000` measured cost). Configure a valid `AIza...` key directly in your host environment for live Gemini metrics.
-3. Outbound Twilio voice calling for non-responders is not implemented (no `TWILIO_*` credentials configured).
-4. No production `ADMIN` passwords, database URLs, or API keys are committed; only the isolated non-admin `OPERATOR` demo verification password (`judge@dellivery.demo`) is shared above for easy evaluation and verification. Configure all hosting secrets via environment variables (e.g., Vercel / Render / Railway).
+1. **Vercel live env var flip:** `LiveTMSClient` is verified end-to-end against `https://d2fx6o52qv8n2b.cloudfront.net`; set `TMS_MODE=live` and `TMS_BASE_URL=https://d2fx6o52qv8n2b.cloudfront.net` in Vercel (plus `WEBHOOK_SECRET` and `CRON_SECRET` for scheduled workers) so the hosted deployment runs directly against the live sandbox.
+2. **Gemini live key validation:** `generativelanguage.googleapis.com/v1beta/models` returned `HTTP 400 API_KEY_INVALID` on the build VM's saved key (`starts_with_AIza: False`); gold (`300/300`) and held-out paraphrase (`20/20`) scores reflect `MockLLMProvider` (`INR 0.0000` measured cost). Configure a valid `AIza...` key directly in Vercel (`GEMINI_API_KEY`, `LLM_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.8-flash`) for live Gemini calls and token billing metrics.
+3. **Twilio outbound voice (bonus):** Not implemented (no `TWILIO_*` credentials configured).
+4. **Secrets hygiene:** No production `ADMIN` passwords, database URLs, sandbox keys, or API keys are committed; only the isolated non-admin `OPERATOR` demo verification password (`judge@dellivery.demo`) is shared above for easy evaluation and verification.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, getToken, setToken } from './api.js';
 import CustomerChat from './components/CustomerChat.jsx';
 import DetailPanel from './components/DetailPanel.jsx';
+import EvalHarnessPanel from './components/EvalHarnessPanel.jsx';
 import LoginPage from './components/LoginPage.jsx';
 import MetricsStrip from './components/MetricsStrip.jsx';
 import OperationsQueue from './components/OperationsQueue.jsx';
@@ -235,6 +236,12 @@ export default function App() {
           </button>
           <button
             className="btn btn-secondary btn-sm"
+            onClick={() => setViewMode((m) => (m === 'eval' ? 'console' : 'eval'))}
+          >
+            {viewMode === 'eval' ? 'Back to Queue' : 'AI Eval Harness'}
+          </button>
+          <button
+            className="btn btn-secondary btn-sm"
             onClick={() => setAutoRefresh((v) => !v)}
             title="Toggle 10-second auto-refresh"
           >
@@ -255,6 +262,10 @@ export default function App() {
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         {notice && <div className="alert alert-info" role="status">{notice}</div>}
 
+        {viewMode === 'eval' ? (
+          <EvalHarnessPanel canRun={canMutate} />
+        ) : (
+        <>
         <MetricsStrip metrics={metrics} />
 
         <div className="workspace-grid">
@@ -297,6 +308,8 @@ export default function App() {
             onReplyFocusChange={setReplyFocused}
           />
         </div>
+        </>
+        )}
       </main>
     </div>
   );
