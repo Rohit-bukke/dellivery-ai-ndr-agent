@@ -122,6 +122,28 @@ def _find_or_ingest_awb(
                 ) from None
             raise
 
+    # Direct 1-request AWB lookup on LiveTMSClient (GET /v1/ndr?awb=...).
+    if hasattr(tms_client, "fetch_ndr_by_awb"):
+        try:
+            direct = tms_client.fetch_ndr_by_awb(awb)
+        except TMSClientError as exc:
+            if exc.http_status in (401, 403):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail={"code": "INVALID_TMS_KEY", "message": "Supplied TMS API key was rejected."},
+                ) from None
+            raise
+        if direct is not None:
+            ingestion.ingest_event(direct)
+            db.commit()
+            shipment = ship_repo.get_by_awb(awb)
+            if shipment is not None:
+                events = [e for e in ndr_repo.list_events(limit=500) if e.shipment_id == shipment.id]
+                if events:
+                    events.sort(key=lambda e: (e.attempted_at, e.attempt_no), reverse=True)
+                    return events[0]
+        return None
+
     # Fast path: if we already know which page holds this AWB for this key, fetch just that page
     # (which also validates the supplied key against the TMS in 1 request instead of scanning 40!).
     cached_page = _get_cached_page(key_hash, awb)

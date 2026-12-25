@@ -236,6 +236,8 @@ class TMSActionService:
         caller: Callable[[], ExternalActionResult],
         raw_payload: dict[str, Any] | None = None,
     ) -> TMSAction:
+        if hasattr(self.tms_client, "register_ndr_awb"):
+            self.tms_client.register_ndr_awb(ndr_event.ndr_id, shipment.awb)
         try:
             result = caller()
         except TMSAmbiguousOutcomeError as exc:
@@ -565,7 +567,14 @@ class TMSActionService:
         if shipment is None or ndr_event is None:
             raise NotFoundError("Associated shipment or NDR event missing for action.")
 
-        lookup = self.tms_client.lookup_action_by_idempotency_key(action.idempotency_key)
+        if hasattr(self.tms_client, "reconcile_action_from_shipment"):
+            lookup = self.tms_client.reconcile_action_from_shipment(
+                awb=shipment.awb,
+                action_type=action.action_type,
+                payload=dict(action.request_payload_redacted or {}),
+            )
+        else:
+            lookup = self.tms_client.lookup_action_by_idempotency_key(action.idempotency_key)
         now = datetime.now(UTC)
         action.reconciled_at = now
 
